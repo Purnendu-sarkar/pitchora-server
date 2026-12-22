@@ -3,6 +3,16 @@ import { z } from "zod";
 
 dotenv.config({ quiet: true });
 
+const postgresUrlSchema = z
+  .string()
+  .trim()
+  .min(1, "Database connection URL is required")
+  .refine(
+    (value) =>
+      value.startsWith("postgres://") || value.startsWith("postgresql://"),
+    "Must be a valid PostgreSQL connection URL (postgres:// or postgresql://)",
+  );
+
 const envSchema = z.object({
   PORT: z.preprocess(
     (value) => (value === "" ? undefined : value),
@@ -10,6 +20,8 @@ const envSchema = z.object({
   ),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   CLIENT_URL: z.string().url().default("http://localhost:3000"),
+  DATABASE_URL: postgresUrlSchema,
+  DIRECT_URL: postgresUrlSchema,
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

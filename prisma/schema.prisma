@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  PLAYER
+  TURF_OWNER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum SportType {
+  FOOTBALL
+  CRICKET
+  BADMINTON
+  MULTI_SPORT
+}
+
+enum TurfStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum BookingStatus {
+  PENDING_APPROVAL
+  APPROVED
+  CONFIRMED
+  COMPLETED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentAttemptStatus {
+  INITIATED
+  SUCCESS
+  FAILED
+  CANCELLED
+}
+
+enum NotificationType {
+  BOOKING_REQUEST
+  BOOKING_APPROVED
+  BOOKING_REJECTED
+  PAYMENT_SUCCESS
+  BOOKING_CANCELLED
+  TURF_APPROVED
+  GENERAL
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String?
+  googleId     String?    @unique
+  avatarUrl    String?
+  phone        String?
+  role         Role       @default(PLAYER)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  ownedTurfs    Turf[]
+  bookings      Booking[]
+  reviews       Review[]
+  wishlists     Wishlist[]
+  notifications Notification[]
+
+  @@index([role])
+  @@index([status])
+}
+
+model Turf {
+  id              String     @id @default(cuid())
+  ownerId         String
+  owner           User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name            String
+  slug            String     @unique
+  description     String
+  sportType       SportType
+  area            String
+  address         String
+  city            String     @default("Dhaka")
+  pricePerHour    Int
+  openingHour     Int
+  closingHour     Int
+  amenities       String[]
+  status          TurfStatus @default(PENDING)
+  rejectionReason String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  images    TurfImage[]
+  bookings  Booking[]
+  reviews   Review[]
+  wishlists Wishlist[]
+
+  @@index([status])
+  @@index([area])
+  @@index([sportType])
+  @@index([pricePerHour])
+  @@index([ownerId])
+}
+
+model TurfImage {
+  id        String   @id @default(cuid())
+  turfId    String
+  turf      Turf     @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  url       String
+  publicId  String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([turfId])
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  playerId      String
+  player        User          @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  turfId        String
+  turf          Turf          @relation(fields: [turfId], references: [id], onDelete: Restrict)
+  bookingDate   DateTime      @db.Date
+  startHour     Int
+  endHour       Int
+  pricePerHour  Int
+  totalPrice    Int
+  status        BookingStatus @default(PENDING_APPROVAL)
+  paymentStatus PaymentStatus @default(UNPAID)
+  // Holds "<turfId>:<YYYY-MM-DD>:<startHour>" while active (PENDING_APPROVAL, APPROVED, CONFIRMED)
+  // and is cleared to NULL when REJECTED, CANCELLED, or EXPIRED. PostgreSQL treats NULLs as distinct
+  // in a unique index, preventing concurrent double bookings while letting released slots be rebooked.
+  slotKey       String?       @unique
+  teamName      String?
+  note          String?
+  holdExpiresAt DateTime?
+  approvedAt    DateTime?
+  cancelledAt   DateTime?
+  completedAt   DateTime?
+  cancelReason  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  payments Payment[]
+  review   Review?
+
+  @@index([playerId])
+  @@index([turfId])
+  @@index([bookingDate])
+  @@index([status])
+}
+
+model Payment {
+  id              String               @id @default(cuid())
+  bookingId       String
+  booking         Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  provider        String               @default("SSLCOMMERZ")
+  transactionId   String               @unique
+  amount          Int
+  status          PaymentAttemptStatus @default(INITIATED)
+  gatewayResponse Json?
+  paidAt          DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([bookingId])
+  @@index([status])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  playerId  String
+  player    User     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  turfId    String
+  turf      Turf     @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  bookingId String?  @unique
+  booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([playerId, turfId])
+  @@index([turfId])
+  @@index([playerId])
+}
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turfId    String
+  turf      Turf     @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, turfId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+}
