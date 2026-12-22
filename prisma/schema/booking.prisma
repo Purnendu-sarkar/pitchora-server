@@ -1,0 +1,35 @@
+model Booking {
+  id            String        @id @default(cuid())
+  playerId      String
+  player        User          @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  turfId        String
+  turf          Turf          @relation(fields: [turfId], references: [id], onDelete: Restrict)
+  bookingDate   DateTime      @db.Date
+  startHour     Int
+  endHour       Int
+  pricePerHour  Int
+  totalPrice    Int
+  status        BookingStatus @default(PENDING_APPROVAL)
+  paymentStatus PaymentStatus @default(UNPAID)
+  // Holds "<turfId>:<YYYY-MM-DD>:<startHour>" while active (PENDING_APPROVAL, APPROVED, CONFIRMED)
+  // and is cleared to NULL when REJECTED, CANCELLED, or EXPIRED. PostgreSQL treats NULLs as distinct
+  // in a unique index, preventing concurrent double bookings while letting released slots be rebooked.
+  slotKey       String?       @unique
+  teamName      String?
+  note          String?
+  holdExpiresAt DateTime?
+  approvedAt    DateTime?
+  cancelledAt   DateTime?
+  completedAt   DateTime?
+  cancelReason  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  payments Payment[]
+  review   Review?
+
+  @@index([playerId])
+  @@index([turfId])
+  @@index([bookingDate])
+  @@index([status])
+}

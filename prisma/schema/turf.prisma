@@ -1,0 +1,43 @@
+model Turf {
+  id              String     @id @default(cuid())
+  ownerId         String
+  owner           User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  name            String
+  slug            String     @unique
+  description     String
+  sportType       SportType
+  area            String
+  address         String
+  city            String     @default("Dhaka")
+  pricePerHour    Int
+  openingHour     Int
+  closingHour     Int
+  amenities       String[]
+  status          TurfStatus @default(PENDING)
+  rejectionReason String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  images    TurfImage[]
+  bookings  Booking[]
+  reviews   Review[]
+  wishlists Wishlist[]
+
+  @@index([status])
+  @@index([area])
+  @@index([sportType])
+  @@index([pricePerHour])
+  @@index([ownerId])
+}
+
+model TurfImage {
+  id        String   @id @default(cuid())
+  turfId    String
+  turf      Turf     @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  url       String
+  publicId  String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([turfId])
+}

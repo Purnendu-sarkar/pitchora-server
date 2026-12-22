@@ -1,0 +1,59 @@
+enum Role {
+  PLAYER
+  TURF_OWNER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum SportType {
+  FOOTBALL
+  CRICKET
+  BADMINTON
+  MULTI_SPORT
+}
+
+enum TurfStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum BookingStatus {
+  PENDING_APPROVAL
+  APPROVED
+  CONFIRMED
+  COMPLETED
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentAttemptStatus {
+  INITIATED
+  SUCCESS
+  FAILED
+  CANCELLED
+}
+
+enum NotificationType {
+  BOOKING_REQUEST
+  BOOKING_APPROVED
+  BOOKING_REJECTED
+  PAYMENT_SUCCESS
+  BOOKING_CANCELLED
+  TURF_APPROVED
+  GENERAL
+}

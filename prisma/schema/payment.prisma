@@ -1,0 +1,16 @@
+model Payment {
+  id              String               @id @default(cuid())
+  bookingId       String
+  booking         Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  provider        String               @default("SSLCOMMERZ")
+  transactionId   String               @unique
+  amount          Int
+  status          PaymentAttemptStatus @default(INITIATED)
+  gatewayResponse Json?
+  paidAt          DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  @@index([bookingId])
+  @@index([status])
+}
