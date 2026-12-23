@@ -14,6 +14,7 @@ import {
   getOwnerBookingsHandler,
   rejectBookingHandler,
 } from "./booking.controller.js";
+import { downloadBookingInvoiceHandler } from "../payment/payment.controller.js";
 import {
   bookingActionReasonSchema,
   bookingIdParamSchema,
@@ -45,6 +46,11 @@ bookingRouter.post(
   authorize(Role.PLAYER),
   validate(createBookingSchema),
   asyncHandler(createBookingHandler),
+);
+bookingRouter.get(
+  "/:id/invoice",
+  validate(bookingIdParamSchema),
+  asyncHandler(downloadBookingInvoiceHandler),
 );
 bookingRouter.get(
   "/:id",

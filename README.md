@@ -143,6 +143,25 @@ Player requests slot -> PENDING_APPROVAL -> (owner approves) -> APPROVED -> (Ste
 2. Copy your **Cloud Name**, **API Key**, and **API Secret** into `.env` (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`).
 3. If any of the three variables is missing, `POST /api/v1/turfs/:id/images` returns `503 Image upload is not configured` while all other turf routes keep working.
 
+## Payments (SSLCommerz), PDF Invoices & Email
+
+- **Server-side verification:** Browser redirects never confirm a booking. Both `POST /api/v1/payments/success` and `POST /api/v1/payments/ipn` call a shared idempotent validator that queries SSLCommerz's `validationserverAPI.php` with `val_id` and verifies `VALID`/`VALIDATED`, `tran_id`, integer `totalPrice`, and `BDT` currency before marking the payment `SUCCESS` and the booking `CONFIRMED` + `PAID`.
+- **Local vs deployed IPN:** SSLCommerz's server-to-server IPN cannot reach `http://localhost:5000`, so locally the `success` callback + validation API path confirms the booking; once deployed with a public `SERVER_PUBLIC_URL`, both IPN and `success` work through the same idempotent function.
+- **PDF Invoice:** `GET /api/v1/bookings/:id/invoice` streams an `application/pdf` invoice (`pdfkit`) for `PAID` bookings to the booking's player, turf owner, or admin.
+- **Optional SMTP:** When `SMTP_*` / `MAIL_FROM` variables are omitted, confirmation emails are skipped with a server log line and never fail a payment.
+
+| Method | Path                             | Who                    | Notes                                                       |
+| ------ | -------------------------------- | ---------------------- | ----------------------------------------------------------- |
+| `POST` | `/api/v1/payments/initiate`      | `PLAYER` (own)         | Validates `APPROVED` + unpaid hold; creates `INITIATED` row |
+| `POST` | `/api/v1/payments/success`       | SSLCommerz callback    | Runs shared `val_id` validation, redirects to client result |
+| `POST` | `/api/v1/payments/fail`          | SSLCommerz callback    | Marks attempt `FAILED` (booking stays retryable)            |
+| `POST` | `/api/v1/payments/cancel`        | SSLCommerz callback    | Marks attempt `CANCELLED` (booking stays retryable)         |
+| `POST` | `/api/v1/payments/ipn`           | SSLCommerz IPN         | Same idempotent `val_id` validation; returns `200` JSON     |
+| `GET`  | `/api/v1/payments/mine`          | `PLAYER`               | Own payment attempts with booking + turf summary            |
+| `GET`  | `/api/v1/payments/owner`         | `TURF_OWNER`           | Turf payments + `totalEarned` summary                       |
+| `GET`  | `/api/v1/admin/payments`         | `ADMIN`                | All payments (`?status=`, `?search=`) + totals summary      |
+| `GET`  | `/api/v1/bookings/:id/invoice`   | Player / Owner / Admin | Streams PDF invoice for `PAID` bookings (`400` if unpaid)   |
+
 ## Demo Accounts (Demo Only)
 
 Seeded accounts can have their passwords overridden via `SEED_ADMIN_PASSWORD`, `SEED_OWNER_PASSWORD`, and `SEED_PLAYER_PASSWORD` in `.env`.
@@ -171,6 +190,15 @@ Seeded accounts can have their passwords overridden via `SEED_ADMIN_PASSWORD`, `
 | `CLOUDINARY_CLOUD_NAME` | *Optional*              | Cloudinary cloud name for turf image uploads                           |
 | `CLOUDINARY_API_KEY`    | *Optional*              | Cloudinary API key for turf image uploads                              |
 | `CLOUDINARY_API_SECRET` | *Optional*              | Cloudinary API secret for turf image uploads                           |
+| `SERVER_PUBLIC_URL`     | `http://localhost:5000` | Public API base URL used for SSLCommerz callback/IPN URLs              |
+| `SSLCOMMERZ_STORE_ID`   | *Optional*              | SSLCommerz store ID (payment init returns `503` if missing)            |
+| `SSLCOMMERZ_STORE_PASSWORD` | *Optional*          | SSLCommerz store password                                              |
+| `SSLCOMMERZ_IS_SANDBOX` | `true`                  | Uses `sandbox.sslcommerz.com` when `true`, `securepay` when `false`    |
+| `SMTP_HOST`             | *Optional*              | SMTP server hostname for confirmation emails                           |
+| `SMTP_PORT`             | *Optional*              | SMTP server port (e.g. `587` or `465`)                                 |
+| `SMTP_USER`             | *Optional*              | SMTP username                                                          |
+| `SMTP_PASS`             | *Optional*              | SMTP password                                                          |
+| `MAIL_FROM`             | *Optional*              | Sender address for confirmation emails                                 |
 
 ## Health & Root Endpoints
 
@@ -205,10 +233,12 @@ src/
   lib/
     prisma.ts               # PrismaClient singleton using @prisma/adapter-pg
     cloudinary.ts           # Cloudinary upload_stream and asset delete helpers
+    mailer.ts               # Optional Nodemailer SMTP helper
   modules/
     auth/                   # Register, login, logout, /me, Google OAuth flow
-    admin/                  # Admin user, turf moderation, and booking oversight routes
+    admin/                  # Admin user, turf moderation, booking, and payment routes
     booking/                # Availability, booking lifecycle, lazy expiry, notifications
+    payment/                # SSLCommerz checkout, validation/IPN, PDF invoices, emails
     turf/                   # Public listing/detail, owner CRUD, image upload, ratings
   routes/
     index.ts                # Mounts feature routers under /api/v1

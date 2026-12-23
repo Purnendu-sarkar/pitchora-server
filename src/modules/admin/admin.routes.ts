@@ -6,6 +6,8 @@ import { validate } from "../../middlewares/validate.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { getAdminBookingsHandler } from "../booking/booking.controller.js";
 import { adminListBookingsSchema } from "../booking/booking.schema.js";
+import { getAdminPaymentsHandler } from "../payment/payment.controller.js";
+import { adminListPaymentsSchema } from "../payment/payment.schema.js";
 import {
   getAdminTurfs,
   moderateTurfHandler,
@@ -56,6 +58,12 @@ adminRouter.get(
   "/bookings",
   validate(adminListBookingsSchema),
   asyncHandler(getAdminBookingsHandler),
+);
+
+adminRouter.get(
+  "/payments",
+  validate(adminListPaymentsSchema),
+  asyncHandler(getAdminPaymentsHandler),
 );
 
 export { adminRouter };
