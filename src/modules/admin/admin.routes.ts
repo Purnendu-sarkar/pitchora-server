@@ -1,0 +1,34 @@
+import { Role } from "@prisma/client";
+import { Router } from "express";
+import { authenticate } from "../../middlewares/authenticate.js";
+import { authorize } from "../../middlewares/authorize.js";
+import { validate } from "../../middlewares/validate.js";
+import { asyncHandler } from "../../utils/async-handler.js";
+import {
+  changeUserRole,
+  changeUserStatus,
+  getUsers,
+} from "./admin.controller.js";
+import {
+  listUsersSchema,
+  updateUserRoleSchema,
+  updateUserStatusSchema,
+} from "./admin.schema.js";
+
+const adminRouter = Router();
+
+adminRouter.use(authenticate, authorize(Role.ADMIN));
+
+adminRouter.get("/users", validate(listUsersSchema), asyncHandler(getUsers));
+adminRouter.patch(
+  "/users/:id/role",
+  validate(updateUserRoleSchema),
+  asyncHandler(changeUserRole),
+);
+adminRouter.patch(
+  "/users/:id/status",
+  validate(updateUserStatusSchema),
+  asyncHandler(changeUserStatus),
+);
+
+export { adminRouter };
