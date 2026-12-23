@@ -11,7 +11,6 @@ import {
   setGoogleStateCookie,
   signAuthToken,
 } from "../../utils/jwt.js";
-import { serializeUser } from "../../utils/serialize-user.js";
 import type { LoginInput, RegisterInput } from "./auth.schema.js";
 import { getCurrentUser, loginUser, registerUser } from "./auth.service.js";
 import {
@@ -130,7 +129,6 @@ export async function googleCallback(
 
     const token = signAuthToken(user.id);
     setAuthCookie(res, token);
-    serializeUser(user);
     res.redirect(`${env.CLIENT_URL}/dashboard`);
   } catch (error) {
     console.error("Google OAuth callback error:", error);
