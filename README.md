@@ -2,7 +2,15 @@
 
 Backend REST API for **Pitchora** (*"Find your turf. Book your hour. Play your game."*).
 
-> **Note:** Step 7 adds the booking lifecycle API (availability, request, approval/rejection, cancellation, completion, lazy hold expiry, and double-booking prevention). SSLCommerz payment verification, dashboard analytics, and review/wishlist endpoints land in later steps.
+## Live Deployment
+
+- **API Base URL (Render):** https://pitchora-server.onrender.com
+- **Health Check:** https://pitchora-server.onrender.com/api/v1/health
+- **Client App (Vercel):** https://pitchora-client.vercel.app
+
+> **Deployment Notes:**
+> - On Render's free tier, the service spins down after idle periods; allow ~30–50 seconds for the first request after sleep.
+> - In production, ensure `CLIENT_URL` (`https://pitchora-client.vercel.app`), `SERVER_PUBLIC_URL` (`https://pitchora-server.onrender.com`), and `GOOGLE_REDIRECT_URI` (`https://pitchora-client.vercel.app/api/v1/auth/google/callback`) are set to the live origins.
 
 ## Tech Stack
 
@@ -10,7 +18,7 @@ Backend REST API for **Pitchora** (*"Find your turf. Book your hour. Play your g
 - **Framework:** Express 5
 - **Database & ORM:** PostgreSQL (Neon) + Prisma 7 (`@prisma/adapter-pg` + `pg`)
 - **Authentication & Security:** JWT (`jsonwebtoken` in `httpOnly` cookie), `bcryptjs`, Google OAuth 2.0, `express-rate-limit`, Helmet, CORS, Cookie Parser, Zod
-- **Media:** Multer + Cloudinary (`cloudinary`)
+- **Media, Payments & Docs:** Multer + Cloudinary (`cloudinary`), SSLCommerz Hosted Checkout + Validation API, PDFKit, Nodemailer
 
 ## Local Setup
 
@@ -265,14 +273,18 @@ src/
   modules/
     auth/                   # Register, login, logout, /me, Google OAuth flow
     admin/                  # Admin user, turf moderation, booking, and payment routes
-    booking/                # Availability, booking lifecycle, lazy expiry, notifications
+    booking/                # Availability, booking lifecycle, lazy expiry, slotKey concurrency
+    dashboard/              # Role-specific analytics (counts, 7-day Dhaka charts, top turfs)
+    notification/           # Unified createNotification helpers, unread count, mark-read APIs
     payment/                # SSLCommerz checkout, validation/IPN, PDF invoices, emails
+    review/                 # Completed-booking-gated reviews, eligibility, distributions
     turf/                   # Public listing/detail, owner CRUD, image upload, ratings
+    wishlist/               # Idempotent wishlist add/remove, IDs lookup, approved cards
   routes/
     index.ts                # Mounts feature routers under /api/v1
     health.route.ts         # GET /api/v1/health
   middlewares/
-    authenticate.ts         # Verifies httpOnly JWT cookie and loads fresh user from DB
+    authenticate.ts         # Verifies httpOnly JWT cookie (required & optional variants)
     authorize.ts            # Role guard middleware (authorize(...roles))
     upload.ts               # Multer memory storage + image mime/size/count limits
     validate.ts             # Zod request body/query/params validation middleware
