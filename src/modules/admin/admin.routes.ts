@@ -5,6 +5,14 @@ import { authorize } from "../../middlewares/authorize.js";
 import { validate } from "../../middlewares/validate.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import {
+  getAdminTurfs,
+  moderateTurfHandler,
+} from "../turf/turf.controller.js";
+import {
+  adminListTurfsSchema,
+  moderateTurfSchema,
+} from "../turf/turf.schema.js";
+import {
   changeUserRole,
   changeUserStatus,
   getUsers,
@@ -29,6 +37,17 @@ adminRouter.patch(
   "/users/:id/status",
   validate(updateUserStatusSchema),
   asyncHandler(changeUserStatus),
+);
+
+adminRouter.get(
+  "/turfs",
+  validate(adminListTurfsSchema),
+  asyncHandler(getAdminTurfs),
+);
+adminRouter.patch(
+  "/turfs/:id/status",
+  validate(moderateTurfSchema),
+  asyncHandler(moderateTurfHandler),
 );
 
 export { adminRouter };

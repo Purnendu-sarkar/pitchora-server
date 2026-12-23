@@ -2,7 +2,7 @@
 
 Backend REST API for **Pitchora** (*"Find your turf. Book your hour. Play your game."*).
 
-> **Note:** Step 3 adds authentication (`httpOnly` cookie JWT + Google OAuth) and role-based authorization (with admin user management). Turf, booking, payment, dashboard, and notification modules land in later steps.
+> **Note:** Step 5 adds the turf module (public APPROVED-only search/filter/sort/pagination, owner CRUD, admin moderation, and Cloudinary image upload). Booking, payment, dashboard analytics, and notification endpoints land in later steps.
 
 ## Tech Stack
 
@@ -10,6 +10,7 @@ Backend REST API for **Pitchora** (*"Find your turf. Book your hour. Play your g
 - **Framework:** Express 5
 - **Database & ORM:** PostgreSQL (Neon) + Prisma 7 (`@prisma/adapter-pg` + `pg`)
 - **Authentication & Security:** JWT (`jsonwebtoken` in `httpOnly` cookie), `bcryptjs`, Google OAuth 2.0, `express-rate-limit`, Helmet, CORS, Cookie Parser, Zod
+- **Media:** Multer + Cloudinary (`cloudinary`)
 
 ## Local Setup
 
@@ -69,19 +70,19 @@ Backend REST API for **Pitchora** (*"Find your turf. Book your hour. Play your g
 
 JWTs are stored only in an **`httpOnly` cookie** (`pitchora_token`, `sameSite: "lax"`, `7d` TTL) rather than `localStorage`, so client-side JavaScript and XSS cannot read the token. Browser traffic arrives through the Next.js `/api/v1` rewrite proxy, keeping the cookie first-party across reloads and private routes. The JWT carries only the user `id` (`sub`), and `authenticate` loads the user's `role` and `status` fresh from PostgreSQL on every request so role updates and account blocks take effect immediately.
 
-### Auth & Admin Endpoints
+### Auth & Admin User Endpoints
 
-| Method  | Path                               | Access              | Success Status |
-| ------- | ---------------------------------- | ------------------- | -------------- |
-| `POST`  | `/api/v1/auth/register`            | Public (rate-limited) | `201`        |
-| `POST`  | `/api/v1/auth/login`               | Public (rate-limited) | `200`        |
-| `POST`  | `/api/v1/auth/logout`              | Public              | `200`          |
-| `GET`   | `/api/v1/auth/me`                  | Authenticated       | `200`          |
-| `GET`   | `/api/v1/auth/google`              | Public              | `302`          |
-| `GET`   | `/api/v1/auth/google/callback`     | Public (OAuth state)| `302`          |
-| `GET`   | `/api/v1/admin/users`              | `ADMIN`             | `200`          |
-| `PATCH` | `/api/v1/admin/users/:id/role`     | `ADMIN`             | `200`          |
-| `PATCH` | `/api/v1/admin/users/:id/status`   | `ADMIN`             | `200`          |
+| Method  | Path                             | Access                | Success Status |
+| ------- | -------------------------------- | --------------------- | -------------- |
+| `POST`  | `/api/v1/auth/register`          | Public (rate-limited) | `201`          |
+| `POST`  | `/api/v1/auth/login`             | Public (rate-limited) | `200`          |
+| `POST`  | `/api/v1/auth/logout`            | Public                | `200`          |
+| `GET`   | `/api/v1/auth/me`                | Authenticated         | `200`          |
+| `GET`   | `/api/v1/auth/google`            | Public                | `302`          |
+| `GET`   | `/api/v1/auth/google/callback`   | Public (OAuth state)  | `302`          |
+| `GET`   | `/api/v1/admin/users`            | `ADMIN`               | `200`          |
+| `PATCH` | `/api/v1/admin/users/:id/role`   | `ADMIN`               | `200`          |
+| `PATCH` | `/api/v1/admin/users/:id/status` | `ADMIN`               | `200`          |
 
 ### Google OAuth Setup
 
@@ -89,6 +90,32 @@ JWTs are stored only in an **`httpOnly` cookie** (`pitchora_token`, `sameSite: "
 2. Add your frontend origin (e.g. `http://localhost:3000`) under **Authorized JavaScript origins**.
 3. Add the **Authorized redirect URI** pointing through the frontend origin's rewrite proxy, e.g. `http://localhost:3000/api/v1/auth/google/callback` (so the auth cookie is set first-party).
 4. Copy `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` into `.env`. (When omitted, Google login routes return `503` while email/password auth continues working normally.)
+
+## Turf Endpoints & Rules
+
+| Method   | Path                                 | Who                      | Notes                                                  |
+| -------- | ------------------------------------ | ------------------------ | ------------------------------------------------------ |
+| `GET`    | `/api/v1/turfs`                      | Public                   | `APPROVED` only; search, filter, sort, and pagination  |
+| `GET`    | `/api/v1/turfs/:slug`                | Public                   | Single `APPROVED` turf by slug, else `404`             |
+| `GET`    | `/api/v1/turfs/mine`                 | `TURF_OWNER`             | Own turfs across all statuses (`?status=`, paginated)  |
+| `GET`    | `/api/v1/turfs/mine/:id`             | `TURF_OWNER`             | Single own turf (`404` if missing or owned by another) |
+| `POST`   | `/api/v1/turfs`                      | `TURF_OWNER`             | Creates `PENDING` turf, generates slug, notifies admins|
+| `PATCH`  | `/api/v1/turfs/:id`                  | `TURF_OWNER` (own)       | Updates own non-suspended turf (slug stays unchanged)  |
+| `DELETE` | `/api/v1/turfs/:id`                  | `TURF_OWNER` (own)/`ADMIN`| Deletes turf + Cloudinary images if no bookings exist  |
+| `POST`   | `/api/v1/turfs/:id/images`           | `TURF_OWNER` (own)/`ADMIN`| Multipart (`images`), max 5/req, 5 MB each, cap 8/turf |
+| `DELETE` | `/api/v1/turfs/:id/images/:imageId`  | `TURF_OWNER` (own)/`ADMIN`| Deletes Cloudinary asset + `TurfImage` row             |
+| `GET`    | `/api/v1/admin/turfs`                | `ADMIN`                  | All turfs with `?status=`, `?search=`, paginated       |
+| `PATCH`  | `/api/v1/admin/turfs/:id/status`     | `ADMIN`                  | Approves, rejects (requires reason), or suspends turf  |
+
+- **Public listing query parameters:** `search` (case-insensitive across name/area/address/description), `area`, `sportType` (`FOOTBALL | CRICKET | BADMINTON | MULTI_SPORT`), `minPrice`, `maxPrice`, `sort` (`newest | price_asc | price_desc | name_asc`), `page` (default `1`), `limit` (default `9`, max `50`).
+- **Re-approval rule:** Editing an `APPROVED` turf resets its status to `PENDING`, clears `rejectionReason`, and notifies admins before it can appear publicly again.
+- **Delete rule:** Deleting a turf with any existing bookings is rejected with `409 Conflict` so booking history is preserved (use `SUSPENDED` instead).
+
+### Cloudinary Image Upload Setup
+
+1. Create a free account at **Cloudinary** and open the Dashboard.
+2. Copy your **Cloud Name**, **API Key**, and **API Secret** into `.env` (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`).
+3. If any of the three variables is missing, `POST /api/v1/turfs/:id/images` returns `503 Image upload is not configured` while all other turf routes keep working.
 
 ## Demo Accounts (Demo Only)
 
@@ -104,17 +131,20 @@ Seeded accounts can have their passwords overridden via `SEED_ADMIN_PASSWORD`, `
 
 ## Environment Variables
 
-| Variable               | Default                 | Description                                                |
-| ---------------------- | ----------------------- | ---------------------------------------------------------- |
-| `PORT`                 | `5000`                  | Port the HTTP server listens on                            |
-| `NODE_ENV`             | `development`           | Runtime mode (`development`, `test`, `production`)         |
-| `CLIENT_URL`           | `http://localhost:3000` | Allowed CORS origin with credentials enabled               |
-| `DATABASE_URL`         | *Required*              | Pooled PostgreSQL URL (`postgres://` / `postgresql://`)    |
-| `DIRECT_URL`           | *Required*              | Direct PostgreSQL URL for Prisma migrations and seeding    |
-| `JWT_SECRET`           | *Required*              | Secret key used to sign auth JWTs (minimum 32 characters)  |
-| `GOOGLE_CLIENT_ID`     | *Optional*              | Google OAuth 2.0 client ID                                 |
-| `GOOGLE_CLIENT_SECRET` | *Optional*              | Google OAuth 2.0 client secret                             |
-| `GOOGLE_REDIRECT_URI`  | *Optional*              | OAuth callback URI via frontend origin (`/api/v1/auth/google/callback`) |
+| Variable                | Default                 | Description                                                            |
+| ----------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `PORT`                  | `5000`                  | Port the HTTP server listens on                                        |
+| `NODE_ENV`              | `development`           | Runtime mode (`development`, `test`, `production`)                     |
+| `CLIENT_URL`            | `http://localhost:3000` | Allowed CORS origin with credentials enabled                           |
+| `DATABASE_URL`          | *Required*              | Pooled PostgreSQL URL (`postgres://` / `postgresql://`)                |
+| `DIRECT_URL`            | *Required*              | Direct PostgreSQL URL for Prisma migrations and seeding                |
+| `JWT_SECRET`            | *Required*              | Secret key used to sign auth JWTs (minimum 32 characters)              |
+| `GOOGLE_CLIENT_ID`      | *Optional*              | Google OAuth 2.0 client ID                                             |
+| `GOOGLE_CLIENT_SECRET`  | *Optional*              | Google OAuth 2.0 client secret                                         |
+| `GOOGLE_REDIRECT_URI`   | *Optional*              | OAuth callback URI via frontend origin (`/api/v1/auth/google/callback`)|
+| `CLOUDINARY_CLOUD_NAME` | *Optional*              | Cloudinary cloud name for turf image uploads                           |
+| `CLOUDINARY_API_KEY`    | *Optional*              | Cloudinary API key for turf image uploads                              |
+| `CLOUDINARY_API_SECRET` | *Optional*              | Cloudinary API secret for turf image uploads                           |
 
 ## Health & Root Endpoints
 
@@ -148,22 +178,25 @@ src/
     env.ts                  # Zod-validated environment configuration
   lib/
     prisma.ts               # PrismaClient singleton using @prisma/adapter-pg
+    cloudinary.ts           # Cloudinary upload_stream and asset delete helpers
   modules/
     auth/                   # Register, login, logout, /me, Google OAuth flow
-    admin/                  # Admin user listing, role & status management
+    admin/                  # Admin user & turf moderation routes
+    turf/                   # Public listing/detail, owner CRUD, image upload, ratings
   routes/
     index.ts                # Mounts feature routers under /api/v1
     health.route.ts         # GET /api/v1/health
   middlewares/
     authenticate.ts         # Verifies httpOnly JWT cookie and loads fresh user from DB
     authorize.ts            # Role guard middleware (authorize(...roles))
+    upload.ts               # Multer memory storage + image mime/size/count limits
     validate.ts             # Zod request body/query/params validation middleware
     rate-limit.ts           # Rate limiter for register/login endpoints
-    error-handler.ts        # Normalized JSON error formatter (Zod, ApiError, 500)
+    error-handler.ts        # Normalized JSON error formatter (Zod, Multer, ApiError, 500)
     not-found.ts            # 404 handler for unknown routes
   utils/
     api-error.ts            # ApiError class with statusCode
-    api-response.ts         # Standard { success, message, data } envelope helper
+    api-response.ts         # Standard { success, message, data, meta? } envelope helper
     async-handler.ts        # Async route wrapper forwarding errors to Express
     jwt.ts                  # JWT sign/verify and cookie set/clear helpers
     password.ts             # bcryptjs hash/compare helpers (cost 10)

@@ -38,6 +38,9 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: optionalNonEmptyString,
   GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
   GOOGLE_REDIRECT_URI: optionalUrlString,
+  CLOUDINARY_CLOUD_NAME: optionalNonEmptyString,
+  CLOUDINARY_API_KEY: optionalNonEmptyString,
+  CLOUDINARY_API_SECRET: optionalNonEmptyString,
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
@@ -55,4 +58,10 @@ export const env = parsedEnv.data;
 
 export const isGoogleOAuthConfigured = Boolean(
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI,
+);
+
+export const isCloudinaryConfigured = Boolean(
+  env.CLOUDINARY_CLOUD_NAME &&
+    env.CLOUDINARY_API_KEY &&
+    env.CLOUDINARY_API_SECRET,
 );

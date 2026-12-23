@@ -1,7 +1,21 @@
 import type { ErrorRequestHandler } from "express";
+import multer from "multer";
 import { ZodError } from "zod";
 import { env } from "../config/env.js";
 import { ApiError } from "../utils/api-error.js";
+
+function mapMulterErrorMessage(err: multer.MulterError): string {
+  switch (err.code) {
+    case "LIMIT_FILE_SIZE":
+      return "Each image must be 5 MB or smaller";
+    case "LIMIT_FILE_COUNT":
+      return "You can upload at most 5 images per request";
+    case "LIMIT_UNEXPECTED_FILE":
+      return "Unexpected upload field; use 'images'";
+    default:
+      return err.message;
+  }
+}
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof ZodError) {
@@ -14,6 +28,14 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       success: false,
       message: "Validation failed",
       errors,
+    });
+    return;
+  }
+
+  if (err instanceof multer.MulterError) {
+    res.status(400).json({
+      success: false,
+      message: mapMulterErrorMessage(err),
     });
     return;
   }
