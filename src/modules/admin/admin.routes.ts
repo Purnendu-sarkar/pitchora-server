@@ -4,6 +4,8 @@ import { authenticate } from "../../middlewares/authenticate.js";
 import { authorize } from "../../middlewares/authorize.js";
 import { validate } from "../../middlewares/validate.js";
 import { asyncHandler } from "../../utils/async-handler.js";
+import { getAdminBookingsHandler } from "../booking/booking.controller.js";
+import { adminListBookingsSchema } from "../booking/booking.schema.js";
 import {
   getAdminTurfs,
   moderateTurfHandler,
@@ -48,6 +50,12 @@ adminRouter.patch(
   "/turfs/:id/status",
   validate(moderateTurfSchema),
   asyncHandler(moderateTurfHandler),
+);
+
+adminRouter.get(
+  "/bookings",
+  validate(adminListBookingsSchema),
+  asyncHandler(getAdminBookingsHandler),
 );
 
 export { adminRouter };

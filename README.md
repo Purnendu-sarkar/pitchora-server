@@ -2,7 +2,7 @@
 
 Backend REST API for **Pitchora** (*"Find your turf. Book your hour. Play your game."*).
 
-> **Note:** Step 5 adds the turf module (public APPROVED-only search/filter/sort/pagination, owner CRUD, admin moderation, and Cloudinary image upload). Booking, payment, dashboard analytics, and notification endpoints land in later steps.
+> **Note:** Step 7 adds the booking lifecycle API (availability, request, approval/rejection, cancellation, completion, lazy hold expiry, and double-booking prevention). SSLCommerz payment verification, dashboard analytics, and review/wishlist endpoints land in later steps.
 
 ## Tech Stack
 
@@ -111,6 +111,32 @@ JWTs are stored only in an **`httpOnly` cookie** (`pitchora_token`, `sameSite: "
 - **Re-approval rule:** Editing an `APPROVED` turf resets its status to `PENDING`, clears `rejectionReason`, and notifies admins before it can appear publicly again.
 - **Delete rule:** Deleting a turf with any existing bookings is rejected with `409 Conflict` so booking history is preserved (use `SUSPENDED` instead).
 
+## Booking Lifecycle & Endpoints
+
+```text
+Player requests slot -> PENDING_APPROVAL -> (owner approves) -> APPROVED -> (Step 8 payment) -> CONFIRMED -> COMPLETED
+                                  |                                |
+                             (owner rejects)                (past holdExpiresAt)
+                                  v                                v
+                               REJECTED                         EXPIRED
+           (active booking cancelled by player/owner/admin) -> CANCELLED
+```
+
+- **Slot lock & expiry:** Active bookings (`PENDING_APPROVAL`, `APPROVED`, `CONFIRMED`) hold a unique `slotKey` (`<turfId>:<YYYY-MM-DD>:<startHour>`), preventing concurrent double bookings at the database level (`409 Conflict` on `P2002`). Pending holds expire after 6 hours (or slot start, whichever is sooner); approved unpaid holds expire after 30 minutes (or slot start). Lazy expiry runs automatically on availability, create, list, detail, and transition calls using **Asia/Dhaka** time.
+
+| Method  | Path                                | Who                         | Notes                                                        |
+| ------- | ----------------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `GET`   | `/api/v1/turfs/:slug/availability`  | Public                      | Query `date=YYYY-MM-DD`; returns `AVAILABLE \| BOOKED \| PAST` |
+| `POST`  | `/api/v1/bookings`                  | `PLAYER`                    | Requests 1-hour slot, snapshots price, notifies turf owner   |
+| `GET`   | `/api/v1/bookings/mine`             | `PLAYER`                    | Own bookings (`?status=`, paginated newest first)            |
+| `GET`   | `/api/v1/bookings/owner`            | `TURF_OWNER`                | Own turfs' queue (`?status=`, `?date=`, pending first)       |
+| `GET`   | `/api/v1/bookings/:id`              | Player / Owner / `ADMIN`    | Single booking (`404` for unrelated users)                   |
+| `PATCH` | `/api/v1/bookings/:id/approve`      | `TURF_OWNER` (own)          | `PENDING_APPROVAL` → `APPROVED` (30-min payment hold)        |
+| `PATCH` | `/api/v1/bookings/:id/reject`       | `TURF_OWNER` (own)          | `PENDING_APPROVAL` → `REJECTED`, clears `slotKey`            |
+| `PATCH` | `/api/v1/bookings/:id/cancel`       | Player / Owner / `ADMIN`    | Active booking → `CANCELLED`, clears `slotKey`               |
+| `PATCH` | `/api/v1/bookings/:id/complete`     | `TURF_OWNER` (own)/`ADMIN`  | `CONFIRMED` after slot end → `COMPLETED`                     |
+| `GET`   | `/api/v1/admin/bookings`            | `ADMIN`                     | All bookings (`?status=`, `?search=`, paginated)             |
+
 ### Cloudinary Image Upload Setup
 
 1. Create a free account at **Cloudinary** and open the Dashboard.
@@ -181,7 +207,8 @@ src/
     cloudinary.ts           # Cloudinary upload_stream and asset delete helpers
   modules/
     auth/                   # Register, login, logout, /me, Google OAuth flow
-    admin/                  # Admin user & turf moderation routes
+    admin/                  # Admin user, turf moderation, and booking oversight routes
+    booking/                # Availability, booking lifecycle, lazy expiry, notifications
     turf/                   # Public listing/detail, owner CRUD, image upload, ratings
   routes/
     index.ts                # Mounts feature routers under /api/v1
@@ -198,6 +225,7 @@ src/
     api-error.ts            # ApiError class with statusCode
     api-response.ts         # Standard { success, message, data, meta? } envelope helper
     async-handler.ts        # Async route wrapper forwarding errors to Express
+    dhaka-time.ts           # Asia/Dhaka date/hour calculations independent of server TZ
     jwt.ts                  # JWT sign/verify and cookie set/clear helpers
     password.ts             # bcryptjs hash/compare helpers (cost 10)
     serialize-user.ts       # Safe public user shape (excludes passwordHash/googleId)

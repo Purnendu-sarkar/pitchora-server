@@ -5,6 +5,8 @@ import { authorize } from "../../middlewares/authorize.js";
 import { uploadTurfImages } from "../../middlewares/upload.js";
 import { validate } from "../../middlewares/validate.js";
 import { asyncHandler } from "../../utils/async-handler.js";
+import { getAvailabilityHandler } from "../booking/booking.controller.js";
+import { turfAvailabilitySchema } from "../booking/booking.schema.js";
 import {
   createTurfHandler,
   deleteTurfHandler,
@@ -46,6 +48,11 @@ turfRouter.get(
 );
 
 turfRouter.get("/", validate(listPublicTurfsSchema), asyncHandler(getPublicTurfs));
+turfRouter.get(
+  "/:slug/availability",
+  validate(turfAvailabilitySchema),
+  asyncHandler(getAvailabilityHandler),
+);
 turfRouter.get("/:slug", validate(getPublicTurfSchema), asyncHandler(getPublicTurf));
 
 turfRouter.post(
