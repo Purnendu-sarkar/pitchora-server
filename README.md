@@ -162,6 +162,16 @@ Player requests slot -> PENDING_APPROVAL -> (owner approves) -> APPROVED -> (Ste
 | `GET`  | `/api/v1/admin/payments`         | `ADMIN`                | All payments (`?status=`, `?search=`) + totals summary      |
 | `GET`  | `/api/v1/bookings/:id/invoice`   | Player / Owner / Admin | Streams PDF invoice for `PAID` bookings (`400` if unpaid)   |
 
+## Dashboard Analytics Endpoints
+
+All dashboard endpoints run `expireStaleBookings()` first and return real aggregated counts, `bookingsByStatus`, `revenueLast7Days` / `last7Days` (Asia/Dhaka dates, zero-filled), and recent serialized items.
+
+| Method | Path                       | Who          | Response Highlights                                                |
+| ------ | -------------------------- | ------------ | ------------------------------------------------------------------ |
+| `GET`  | `/api/v1/dashboard/player` | `PLAYER`     | Booking counts, `totalSpent`, 7-day bookings series, recent 5      |
+| `GET`  | `/api/v1/dashboard/owner`  | `TURF_OWNER` | Turf/booking counts, `totalEarned`, `thisMonthEarned`, `topTurfs`  |
+| `GET`  | `/api/v1/dashboard/admin`  | `ADMIN`      | User/turf/booking/revenue totals, `usersByRole`, recent 5 lists    |
+
 ## Demo Accounts (Demo Only)
 
 Seeded accounts can have their passwords overridden via `SEED_ADMIN_PASSWORD`, `SEED_OWNER_PASSWORD`, and `SEED_PLAYER_PASSWORD` in `.env`.
