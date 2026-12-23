@@ -1,6 +1,5 @@
 import {
   BookingStatus,
-  NotificationType,
   PaymentStatus,
   Prisma,
   Role,
@@ -15,6 +14,12 @@ import {
   getDhakaNow,
   parseDateOnlyToUtc,
 } from "../../utils/dhaka-time.js";
+import {
+  notifyBookingApproved,
+  notifyBookingCancelled,
+  notifyBookingRejected,
+  notifyBookingRequest,
+} from "../notification/notification.service.js";
 import type { PaginationMeta } from "../turf/turf.service.js";
 import type {
   AdminListBookingsQuery,
@@ -239,15 +244,16 @@ export async function createBooking(
         include: BOOKING_INCLUDE,
       });
 
-      await tx.notification.create({
-        data: {
-          userId: turf.ownerId,
-          type: NotificationType.BOOKING_REQUEST,
-          title: `New booking request for ${turf.name}`,
-          message: `${booking.player.name} requested ${input.bookingDate} at ${formatHourShort(input.startHour)}.`,
-          link: "/dashboard/owner/bookings",
+      await notifyBookingRequest(
+        {
+          ownerId: turf.ownerId,
+          turfName: turf.name,
+          playerName: booking.player.name,
+          bookingDate: input.bookingDate,
+          slotLabel: formatHourShort(input.startHour),
         },
-      });
+        tx,
+      );
 
       return booking;
     });
@@ -456,15 +462,15 @@ export async function approveBooking(
       include: BOOKING_INCLUDE,
     });
 
-    await tx.notification.create({
-      data: {
-        userId: existing.playerId,
-        type: NotificationType.BOOKING_APPROVED,
-        title: `Booking approved at ${existing.turf.name}`,
-        message: `Your slot on ${bookingDateStr} at ${formatHourShort(existing.startHour)} is approved. Complete payment before the hold expires.`,
-        link: "/dashboard/player/bookings",
+    await notifyBookingApproved(
+      {
+        playerId: existing.playerId,
+        turfName: existing.turf.name,
+        bookingDate: bookingDateStr,
+        slotLabel: formatHourShort(existing.startHour),
       },
-    });
+      tx,
+    );
 
     return booking;
   });
@@ -514,17 +520,16 @@ export async function rejectBooking(
     });
 
     const bookingDateStr = formatDbDateToYmd(existing.bookingDate);
-    await tx.notification.create({
-      data: {
-        userId: existing.playerId,
-        type: NotificationType.BOOKING_REJECTED,
-        title: `Booking rejected at ${existing.turf.name}`,
-        message: reason
-          ? `Your request for ${bookingDateStr} at ${formatHourShort(existing.startHour)} was rejected: ${reason}`
-          : `Your request for ${bookingDateStr} at ${formatHourShort(existing.startHour)} was rejected by the turf owner.`,
-        link: "/dashboard/player/bookings",
+    await notifyBookingRejected(
+      {
+        playerId: existing.playerId,
+        turfName: existing.turf.name,
+        bookingDate: bookingDateStr,
+        slotLabel: formatHourShort(existing.startHour),
+        reason,
       },
-    });
+      tx,
+    );
 
     return booking;
   });
@@ -608,45 +613,18 @@ export async function cancelBooking(
     const bookingDateStr = formatDbDateToYmd(existing.bookingDate);
     const slotText = `${bookingDateStr} at ${formatHourShort(existing.startHour)}`;
 
-    const notifications: Prisma.NotificationCreateManyInput[] = [];
-    if (isAdmin) {
-      notifications.push(
-        {
-          userId: existing.playerId,
-          type: NotificationType.BOOKING_CANCELLED,
-          title: `Booking cancelled at ${existing.turf.name}`,
-          message: `Your booking for ${slotText} was cancelled by an admin.`,
-          link: "/dashboard/player/bookings",
-        },
-        {
-          userId: existing.turf.ownerId,
-          type: NotificationType.BOOKING_CANCELLED,
-          title: `Booking cancelled at ${existing.turf.name}`,
-          message: `Booking for ${slotText} was cancelled by an admin.`,
-          link: "/dashboard/owner/bookings",
-        },
-      );
-    } else if (isOwner) {
-      notifications.push({
-        userId: existing.playerId,
-        type: NotificationType.BOOKING_CANCELLED,
-        title: `Booking cancelled at ${existing.turf.name}`,
-        message: reason
-          ? `The turf owner cancelled your booking for ${slotText}: ${reason}`
-          : `The turf owner cancelled your booking for ${slotText}.`,
-        link: "/dashboard/player/bookings",
-      });
-    } else {
-      notifications.push({
-        userId: existing.turf.ownerId,
-        type: NotificationType.BOOKING_CANCELLED,
-        title: `Booking cancelled by player`,
-        message: `${existing.player.name} cancelled their booking at ${existing.turf.name} for ${slotText}.`,
-        link: "/dashboard/owner/bookings",
-      });
-    }
-
-    await tx.notification.createMany({ data: notifications });
+    await notifyBookingCancelled(
+      {
+        actorRole: actor.role,
+        playerId: existing.playerId,
+        playerName: existing.player.name,
+        ownerId: existing.turf.ownerId,
+        turfName: existing.turf.name,
+        slotText,
+        reason,
+      },
+      tx,
+    );
 
     return booking;
   });

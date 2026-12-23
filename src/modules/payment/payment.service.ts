@@ -1,6 +1,5 @@
 import {
   BookingStatus,
-  NotificationType,
   PaymentAttemptStatus,
   PaymentStatus,
   Prisma,
@@ -11,6 +10,7 @@ import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 import { formatDbDateToYmd } from "../../utils/dhaka-time.js";
 import { expireStaleBookings } from "../booking/booking.service.js";
+import { notifyPaymentConfirmed } from "../notification/notification.service.js";
 import type { PaginationMeta } from "../turf/turf.service.js";
 import {
   buildOwnerBookingConfirmedEmail,
@@ -307,24 +307,18 @@ export async function validateAndConfirmPayment(params: {
       },
     });
 
-    await tx.notification.createMany({
-      data: [
-        {
-          userId: payment.booking.playerId,
-          type: NotificationType.PAYMENT_SUCCESS,
-          title: "Payment successful, booking confirmed",
-          message: `Your slot at ${payment.booking.turf.name} on ${bookingDate} (${slotLabel}) is confirmed.`,
-          link: "/dashboard/player/bookings",
-        },
-        {
-          userId: payment.booking.turf.ownerId,
-          type: NotificationType.PAYMENT_SUCCESS,
-          title: "New confirmed booking",
-          message: `${payment.booking.player.name} paid BDT ${payment.amount.toLocaleString("en-US")} for ${payment.booking.turf.name} on ${bookingDate} (${slotLabel}).`,
-          link: "/dashboard/owner/bookings",
-        },
-      ],
-    });
+    await notifyPaymentConfirmed(
+      {
+        playerId: payment.booking.playerId,
+        playerName: payment.booking.player.name,
+        ownerId: payment.booking.turf.ownerId,
+        turfName: payment.booking.turf.name,
+        bookingDate,
+        slotLabel,
+        amountTaka: payment.amount,
+      },
+      tx,
+    );
 
     return { newlyConfirmed: true };
   });

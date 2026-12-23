@@ -1,12 +1,22 @@
 import { Role } from "@prisma/client";
 import { Router } from "express";
-import { authenticate } from "../../middlewares/authenticate.js";
+import { authenticate, optionalAuthenticate } from "../../middlewares/authenticate.js";
 import { authorize } from "../../middlewares/authorize.js";
 import { uploadTurfImages } from "../../middlewares/upload.js";
 import { validate } from "../../middlewares/validate.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { getAvailabilityHandler } from "../booking/booking.controller.js";
 import { turfAvailabilitySchema } from "../booking/booking.schema.js";
+import {
+  createTurfReviewHandler,
+  getReviewEligibilityHandler,
+  getTurfReviewsHandler,
+} from "../review/review.controller.js";
+import {
+  createReviewSchema,
+  listTurfReviewsSchema,
+  turfReviewSlugParamSchema,
+} from "../review/review.schema.js";
 import {
   createTurfHandler,
   deleteTurfHandler,
@@ -52,6 +62,26 @@ turfRouter.get(
   "/:slug/availability",
   validate(turfAvailabilitySchema),
   asyncHandler(getAvailabilityHandler),
+);
+turfRouter.get(
+  "/:slug/reviews/eligibility",
+  authenticate,
+  authorize(Role.PLAYER),
+  validate(turfReviewSlugParamSchema),
+  asyncHandler(getReviewEligibilityHandler),
+);
+turfRouter.get(
+  "/:slug/reviews",
+  optionalAuthenticate,
+  validate(listTurfReviewsSchema),
+  asyncHandler(getTurfReviewsHandler),
+);
+turfRouter.post(
+  "/:slug/reviews",
+  authenticate,
+  authorize(Role.PLAYER),
+  validate(createReviewSchema),
+  asyncHandler(createTurfReviewHandler),
 );
 turfRouter.get("/:slug", validate(getPublicTurfSchema), asyncHandler(getPublicTurf));
 

@@ -172,6 +172,24 @@ All dashboard endpoints run `expireStaleBookings()` first and return real aggreg
 | `GET`  | `/api/v1/dashboard/owner`  | `TURF_OWNER` | Turf/booking counts, `totalEarned`, `thisMonthEarned`, `topTurfs`  |
 | `GET`  | `/api/v1/dashboard/admin`  | `ADMIN`      | User/turf/booking/revenue totals, `usersByRole`, recent 5 lists    |
 
+## Reviews, Wishlist & Notifications Endpoints
+
+| Method   | Path                                   | Who                   | Success / Notes                                              |
+| -------- | -------------------------------------- | --------------------- | ------------------------------------------------------------ |
+| `GET`    | `/api/v1/turfs/:slug/reviews`          | Public (optional auth)| `200` paginated reviews, rating distribution & `isMine`      |
+| `GET`    | `/api/v1/turfs/:slug/reviews/eligibility`| `PLAYER`            | `200` `{ canReview, reason, myReview }`                      |
+| `POST`   | `/api/v1/turfs/:slug/reviews`          | `PLAYER` (`COMPLETED`)| `201` creates review once per turf (`403` no booking, `409` dup) |
+| `PATCH`  | `/api/v1/reviews/:id`                  | `PLAYER` (own)        | `200` updates own rating/comment (`404` otherwise)           |
+| `DELETE` | `/api/v1/reviews/:id`                  | `PLAYER` (own)        | `200` deletes own review (`404` otherwise)                   |
+| `GET`    | `/api/v1/wishlist`                     | `PLAYER`              | `200` paginated approved wishlisted turfs                    |
+| `GET`    | `/api/v1/wishlist/ids`                 | `PLAYER`              | `200` `{ turfIds }` for fast card heart state                |
+| `POST`   | `/api/v1/wishlist/:turfId`             | `PLAYER`              | `200` idempotent add (`404` if not approved/missing)         |
+| `DELETE` | `/api/v1/wishlist/:turfId`             | `PLAYER`              | `200` idempotent remove                                      |
+| `GET`    | `/api/v1/notifications`                | Any authenticated     | `200` paginated own notifications (`?unreadOnly=true`)       |
+| `GET`    | `/api/v1/notifications/unread-count`   | Any authenticated     | `200` `{ count }`                                            |
+| `PATCH`  | `/api/v1/notifications/:id/read`       | Any authenticated     | `200` idempotent mark-read (`404` if not own)                |
+| `PATCH`  | `/api/v1/notifications/read-all`       | Any authenticated     | `200` `{ updated }` marks all own unread as read             |
+
 ## Demo Accounts (Demo Only)
 
 Seeded accounts can have their passwords overridden via `SEED_ADMIN_PASSWORD`, `SEED_OWNER_PASSWORD`, and `SEED_PLAYER_PASSWORD` in `.env`.

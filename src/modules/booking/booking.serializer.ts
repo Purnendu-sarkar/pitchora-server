@@ -28,6 +28,11 @@ export const BOOKING_INCLUDE = {
       avatarUrl: true,
     },
   },
+  review: {
+    select: {
+      id: true,
+    },
+  },
 } satisfies Prisma.BookingInclude;
 
 export type BookingWithRelations = Prisma.BookingGetPayload<{
@@ -62,6 +67,7 @@ export interface SerializedBooking {
   cancelReason: string | null;
   createdAt: Date;
   updatedAt: Date;
+  hasReview: boolean;
   turf: BookingWithRelations["turf"];
   player: SerializedBookingPlayer;
 }
@@ -113,6 +119,7 @@ export function serializeBooking(
     cancelReason: booking.cancelReason,
     createdAt: booking.createdAt,
     updatedAt: booking.updatedAt,
+    hasReview: Boolean(booking.review),
     turf: booking.turf,
     player,
   };

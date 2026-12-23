@@ -55,3 +55,42 @@ export async function authenticate(
     next(error);
   }
 }
+
+export async function optionalAuthenticate(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const token = req.cookies?.[AUTH_COOKIE_NAME] as string | undefined;
+    if (!token) {
+      next();
+      return;
+    }
+
+    let userId: string;
+    try {
+      ({ sub: userId } = verifyAuthToken(token));
+    } catch {
+      next();
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, status: true },
+    });
+
+    if (user && user.status !== UserStatus.BLOCKED) {
+      req.user = {
+        id: user.id,
+        role: user.role,
+        status: user.status,
+      };
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+}

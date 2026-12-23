@@ -1,10 +1,4 @@
-import {
-  NotificationType,
-  Prisma,
-  Role,
-  TurfStatus,
-  UserStatus,
-} from "@prisma/client";
+import { Prisma, Role, TurfStatus } from "@prisma/client";
 import { isCloudinaryConfigured } from "../../config/env.js";
 import {
   deleteCloudinaryAsset,
@@ -13,6 +7,10 @@ import {
 } from "../../lib/cloudinary.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
+import {
+  notifyAdminsTurfPending,
+  notifyOwnerTurfModerated,
+} from "../notification/notification.service.js";
 import type {
   AdminListTurfsQuery,
   CreateTurfInput,
@@ -113,7 +111,7 @@ async function getRatingsMap(
   return map;
 }
 
-async function serializeManyTurfs(
+export async function serializeManyTurfs(
   turfs: TurfWithRelations[],
 ): Promise<SerializedTurf[]> {
   const ratings = await getRatingsMap(turfs.map((t) => t.id));
@@ -125,32 +123,6 @@ async function serializeOneTurf(
 ): Promise<SerializedTurf> {
   const ratings = await getRatingsMap([turf.id]);
   return serializeTurf(turf, ratings.get(turf.id));
-}
-
-async function notifyAllAdmins(
-  tx: Prisma.TransactionClient,
-  title: string,
-  message: string,
-  link: string,
-): Promise<void> {
-  const admins = await tx.user.findMany({
-    where: { role: Role.ADMIN, status: UserStatus.ACTIVE },
-    select: { id: true },
-  });
-
-  if (admins.length === 0) {
-    return;
-  }
-
-  await tx.notification.createMany({
-    data: admins.map((admin) => ({
-      userId: admin.id,
-      type: NotificationType.GENERAL,
-      title,
-      message,
-      link,
-    })),
-  });
 }
 
 function buildPublicOrderBy(
@@ -317,11 +289,13 @@ export async function createTurf(
       include: TURF_INCLUDE,
     });
 
-    await notifyAllAdmins(
+    await notifyAdminsTurfPending(
+      {
+        title: "New turf awaiting approval",
+        message: `${turf.name} (${turf.area}) was submitted for review.`,
+        link: "/dashboard/admin/turfs",
+      },
       tx,
-      "New turf awaiting approval",
-      `${turf.name} (${turf.area}) was submitted for review.`,
-      "/dashboard/admin/turfs",
     );
 
     return turf;
@@ -397,11 +371,13 @@ export async function updateTurf(
     });
 
     if (existing.status === TurfStatus.APPROVED) {
-      await notifyAllAdmins(
+      await notifyAdminsTurfPending(
+        {
+          title: "Approved turf edited — re-approval required",
+          message: `${turf.name} was updated by its owner and returned to pending review.`,
+          link: "/dashboard/admin/turfs",
+        },
         tx,
-        "Approved turf edited — re-approval required",
-        `${turf.name} was updated by its owner and returned to pending review.`,
-        "/dashboard/admin/turfs",
       );
     }
 
@@ -675,36 +651,15 @@ export async function moderateTurf(
       include: TURF_INCLUDE,
     });
 
-    const notificationData =
-      input.status === TurfStatus.APPROVED
-        ? {
-            type: NotificationType.TURF_APPROVED,
-            title: `${turf.name} has been approved`,
-            message:
-              "Your turf is now live in public search results and ready for bookings.",
-          }
-        : input.status === TurfStatus.REJECTED
-          ? {
-              type: NotificationType.GENERAL,
-              title: `${turf.name} requires updates`,
-              message: `Rejection reason: ${rejectionReason}`,
-            }
-          : {
-              type: NotificationType.GENERAL,
-              title: `${turf.name} has been suspended`,
-              message:
-                "Your turf listing was suspended by an administrator. Please contact support.",
-            };
-
-    await tx.notification.create({
-      data: {
-        userId: existing.ownerId,
-        type: notificationData.type,
-        title: notificationData.title,
-        message: notificationData.message,
-        link: "/dashboard/owner/turfs",
+    await notifyOwnerTurfModerated(
+      {
+        ownerId: existing.ownerId,
+        turfName: turf.name,
+        status: input.status,
+        rejectionReason,
       },
-    });
+      tx,
+    );
 
     return turf;
   });
