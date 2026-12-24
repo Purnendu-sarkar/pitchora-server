@@ -20,8 +20,10 @@ import type {
   UpdateTurfInput,
 } from "./turf.schema.js";
 import {
+  ADMIN_TURF_INCLUDE,
   serializeTurf,
   TURF_INCLUDE,
+  type AdminTurfWithRelations,
   type SerializedTurf,
   type TurfRatingStats,
   type TurfWithRelations,
@@ -226,7 +228,7 @@ export async function listOwnerTurfs(
   const [rows, total] = await Promise.all([
     prisma.turf.findMany({
       where,
-      include: TURF_INCLUDE,
+      include: ADMIN_TURF_INCLUDE,
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
@@ -234,7 +236,10 @@ export async function listOwnerTurfs(
     prisma.turf.count({ where }),
   ]);
 
-  const turfs = await serializeManyTurfs(rows);
+  const ratingsMap = await getRatingsMap(rows.map((t) => t.id));
+  const turfs = rows.map((turf: AdminTurfWithRelations) =>
+    serializeTurf(turf, ratingsMap.get(turf.id)),
+  );
 
   return {
     turfs,
@@ -600,7 +605,7 @@ export async function listAdminTurfs(
   const [rows, total] = await Promise.all([
     prisma.turf.findMany({
       where,
-      include: TURF_INCLUDE,
+      include: ADMIN_TURF_INCLUDE,
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
@@ -608,7 +613,10 @@ export async function listAdminTurfs(
     prisma.turf.count({ where }),
   ]);
 
-  const turfs = await serializeManyTurfs(rows);
+  const ratingsMap = await getRatingsMap(rows.map((t) => t.id));
+  const turfs = rows.map((turf: AdminTurfWithRelations) =>
+    serializeTurf(turf, ratingsMap.get(turf.id)),
+  );
 
   return {
     turfs,

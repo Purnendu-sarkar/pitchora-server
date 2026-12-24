@@ -11,6 +11,14 @@ export const BOOKING_INCLUDE = {
       address: true,
       sportType: true,
       ownerId: true,
+      images: {
+        orderBy: { sortOrder: "asc" as const },
+        take: 1,
+        select: {
+          id: true,
+          url: true,
+        },
+      },
       owner: {
         select: {
           id: true,

@@ -15,6 +15,12 @@ export const listUsersSchema = z.object({
   }),
 });
 
+export const userIdParamSchema = z.object({
+  params: z.object({
+    id: z.string().trim().min(1, "User ID is required"),
+  }),
+});
+
 export const updateUserRoleSchema = z.object({
   params: z.object({
     id: z.string().trim().min(1, "User ID is required"),

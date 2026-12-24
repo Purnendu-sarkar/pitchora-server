@@ -5,7 +5,12 @@ import type {
   UpdateUserRoleBody,
   UpdateUserStatusBody,
 } from "./admin.schema.js";
-import { listUsers, updateUserRole, updateUserStatus } from "./admin.service.js";
+import {
+  getAdminUserDetails,
+  listUsers,
+  updateUserRole,
+  updateUserStatus,
+} from "./admin.service.js";
 
 export async function getUsers(req: Request, res: Response): Promise<void> {
   const query = req.validatedQuery as ListUsersQuery;
@@ -14,6 +19,19 @@ export async function getUsers(req: Request, res: Response): Promise<void> {
   sendSuccess(res, {
     message: "Users retrieved successfully",
     data: result,
+  });
+}
+
+export async function getUserDetails(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const { id } = req.validatedParams as { id: string };
+  const details = await getAdminUserDetails(id);
+
+  sendSuccess(res, {
+    message: "User details retrieved successfully",
+    data: details,
   });
 }
 

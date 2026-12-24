@@ -19,12 +19,14 @@ import {
 import {
   changeUserRole,
   changeUserStatus,
+  getUserDetails,
   getUsers,
 } from "./admin.controller.js";
 import {
   listUsersSchema,
   updateUserRoleSchema,
   updateUserStatusSchema,
+  userIdParamSchema,
 } from "./admin.schema.js";
 
 const adminRouter = Router();
@@ -32,6 +34,11 @@ const adminRouter = Router();
 adminRouter.use(authenticate, authorize(Role.ADMIN));
 
 adminRouter.get("/users", validate(listUsersSchema), asyncHandler(getUsers));
+adminRouter.get(
+  "/users/:id/details",
+  validate(userIdParamSchema),
+  asyncHandler(getUserDetails),
+);
 adminRouter.patch(
   "/users/:id/role",
   validate(updateUserRoleSchema),

@@ -18,13 +18,41 @@ export const TURF_INCLUDE = {
   },
 } satisfies Prisma.TurfInclude;
 
+export const ADMIN_TURF_INCLUDE = {
+  ...TURF_INCLUDE,
+  owner: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      avatarUrl: true,
+    },
+  },
+  _count: {
+    select: {
+      bookings: true,
+    },
+  },
+} satisfies Prisma.TurfInclude;
+
 export type TurfWithRelations = Prisma.TurfGetPayload<{
   include: typeof TURF_INCLUDE;
+}>;
+
+export type AdminTurfWithRelations = Prisma.TurfGetPayload<{
+  include: typeof ADMIN_TURF_INCLUDE;
 }>;
 
 export interface TurfRatingStats {
   avgRating: number | null;
   reviewCount: number;
+}
+
+export interface SerializedTurfOwner {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  email?: string;
 }
 
 export interface SerializedTurf {
@@ -44,7 +72,8 @@ export interface SerializedTurf {
   status: TurfWithRelations["status"];
   rejectionReason: string | null;
   images: TurfWithRelations["images"];
-  owner: TurfWithRelations["owner"];
+  owner: SerializedTurfOwner;
+  bookingCount?: number;
   avgRating: number | null;
   reviewCount: number;
   createdAt: Date;
@@ -52,9 +81,10 @@ export interface SerializedTurf {
 }
 
 export function serializeTurf(
-  turf: TurfWithRelations,
+  turf: TurfWithRelations | AdminTurfWithRelations,
   ratingStats: TurfRatingStats = { avgRating: null, reviewCount: 0 },
 ): SerializedTurf {
+  const adminMeta = "_count" in turf ? { bookingCount: turf._count.bookings } : {};
   return {
     id: turf.id,
     ownerId: turf.ownerId,
@@ -73,6 +103,7 @@ export function serializeTurf(
     rejectionReason: turf.rejectionReason,
     images: turf.images,
     owner: turf.owner,
+    ...adminMeta,
     avgRating: ratingStats.avgRating,
     reviewCount: ratingStats.reviewCount,
     createdAt: turf.createdAt,
