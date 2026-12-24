@@ -63,6 +63,7 @@ const envSchema = z.object({
   SSLCOMMERZ_STORE_ID: optionalNonEmptyString,
   SSLCOMMERZ_STORE_PASSWORD: optionalNonEmptyString,
   SSLCOMMERZ_IS_SANDBOX: booleanFromString,
+  BREVO_API_KEY: optionalNonEmptyString,
   SMTP_HOST: optionalNonEmptyString,
   SMTP_PORT: optionalPositiveInt,
   SMTP_USER: optionalNonEmptyString,
@@ -104,10 +105,16 @@ export const isSslcommerzConfigured = Boolean(
   env.SSLCOMMERZ_STORE_ID && env.SSLCOMMERZ_STORE_PASSWORD,
 );
 
-export const isSmtpConfigured = Boolean(
+export const isBrevoConfigured = Boolean(
+  env.BREVO_API_KEY && (env.MAIL_FROM || env.SMTP_USER),
+);
+
+export const isSmtpTransportConfigured = Boolean(
   env.SMTP_HOST &&
     env.SMTP_PORT &&
     env.SMTP_USER &&
     env.SMTP_PASS &&
     env.MAIL_FROM,
 );
+
+export const isSmtpConfigured = isBrevoConfigured || isSmtpTransportConfigured;
