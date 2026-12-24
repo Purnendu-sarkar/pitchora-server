@@ -1,5 +1,7 @@
 import { Role } from "@prisma/client";
 import { env, isGoogleOAuthConfigured } from "../../config/env.js";
+import { buildWelcomeEmail } from "../../lib/email-templates.js";
+import { sendMail } from "../../lib/mailer.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 import { SAFE_USER_SELECT, type SafeUser } from "../../utils/serialize-user.js";
@@ -120,7 +122,7 @@ export async function findOrCreateGoogleUser(
 
   const fallbackName = normalizedEmail.split("@")[0] || "Pitchora Player";
 
-  return prisma.user.create({
+  const createdUser = await prisma.user.create({
     data: {
       name: profile.name?.trim() || fallbackName,
       email: normalizedEmail,
@@ -131,4 +133,13 @@ export async function findOrCreateGoogleUser(
     },
     select: SAFE_USER_SELECT,
   });
+
+  // Send welcome email only on initial Google sign-up, never on repeat login or account link
+  const welcomeEmail = buildWelcomeEmail({
+    name: createdUser.name,
+    role: createdUser.role,
+  });
+  void sendMail({ to: createdUser.email, ...welcomeEmail });
+
+  return createdUser;
 }

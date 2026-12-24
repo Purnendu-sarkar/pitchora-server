@@ -13,6 +13,9 @@ function getTransporter(): Transporter | null {
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       secure: env.SMTP_PORT === 465,
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 10000,
       auth: {
         user: env.SMTP_USER,
         pass: env.SMTP_PASS,
@@ -30,24 +33,37 @@ export interface SendMailOptions {
   html: string;
 }
 
-export async function sendMail(options: SendMailOptions): Promise<void> {
+export interface SendMailResult {
+  sent: boolean;
+  skipped?: boolean;
+  messageId?: string;
+}
+
+export async function sendMail(
+  options: SendMailOptions,
+): Promise<SendMailResult> {
   const client = getTransporter();
   if (!client) {
     console.log(
       `[mailer] SMTP not configured; skipping email "${options.subject}" to ${options.to}`,
     );
-    return;
+    return { sent: false, skipped: true };
   }
 
   try {
-    await client.sendMail({
+    const info = await client.sendMail({
       from: env.MAIL_FROM,
       to: options.to,
       subject: options.subject,
       text: options.text,
       html: options.html,
     });
+    console.log(
+      `[mailer] Sent email "${options.subject}" to ${options.to} (messageId: ${info.messageId})`,
+    );
+    return { sent: true, messageId: info.messageId };
   } catch (error) {
     console.error("[mailer] Failed to send email:", error);
+    return { sent: false };
   }
 }

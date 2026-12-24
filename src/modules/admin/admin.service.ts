@@ -1,5 +1,6 @@
 import {
   BookingStatus,
+  NotificationType,
   PaymentAttemptStatus,
   PaymentStatus,
   Prisma,
@@ -8,6 +9,8 @@ import {
   TurfStatus,
   UserStatus,
 } from "@prisma/client";
+import { buildAdminPromotionEmail } from "../../lib/email-templates.js";
+import { sendMail } from "../../lib/mailer.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 import { formatDbDateToYmd } from "../../utils/dhaka-time.js";
@@ -17,6 +20,7 @@ import {
   type SafeUser,
 } from "../../utils/serialize-user.js";
 import { syncBookingLifecycles } from "../booking/booking.service.js";
+import { createNotification } from "../notification/notification.service.js";
 import type { ListUsersQuery } from "./admin.schema.js";
 
 export interface AdminUserPlayerStats {
@@ -170,7 +174,7 @@ export async function updateUserRole(
     throw new ApiError(400, "You cannot change your own role");
   }
 
-  return prisma.$transaction(async (tx) => {
+  const { user, promotedToAdmin } = await prisma.$transaction(async (tx) => {
     const target = await tx.user.findUnique({
       where: { id: targetUserId },
       select: { id: true, role: true },
@@ -195,8 +199,35 @@ export async function updateUserRole(
       select: SAFE_USER_SELECT,
     });
 
-    return serializeUser(updated);
+    const isPromotionToAdmin =
+      target.role !== Role.ADMIN && nextRole === Role.ADMIN;
+
+    if (isPromotionToAdmin) {
+      await createNotification(
+        {
+          userId: updated.id,
+          type: NotificationType.GENERAL,
+          title: "You have been granted Admin access",
+          message:
+            "Your role was updated to Admin. You can now manage users, turf approvals, bookings, and payments.",
+          link: "/dashboard/admin",
+        },
+        tx,
+      );
+    }
+
+    return {
+      user: serializeUser(updated),
+      promotedToAdmin: isPromotionToAdmin,
+    };
   });
+
+  if (promotedToAdmin) {
+    const promotionEmail = buildAdminPromotionEmail({ name: user.name });
+    void sendMail({ to: user.email, ...promotionEmail });
+  }
+
+  return user;
 }
 
 export async function updateUserStatus(

@@ -1,4 +1,6 @@
 import { UserStatus } from "@prisma/client";
+import { buildWelcomeEmail } from "../../lib/email-templates.js";
+import { sendMail } from "../../lib/mailer.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 import { comparePassword, hashPassword } from "../../utils/password.js";
@@ -33,7 +35,14 @@ export async function registerUser(input: RegisterInput): Promise<SafeUser> {
     select: SAFE_USER_SELECT,
   });
 
-  return serializeUser(user);
+  const serialized = serializeUser(user);
+  const welcomeEmail = buildWelcomeEmail({
+    name: serialized.name,
+    role: serialized.role,
+  });
+  void sendMail({ to: serialized.email, ...welcomeEmail });
+
+  return serialized;
 }
 
 export async function loginUser(input: LoginInput): Promise<SafeUser> {
@@ -64,7 +73,14 @@ export async function loginUser(input: LoginInput): Promise<SafeUser> {
     );
   }
 
-  return serializeUser(user);
+  const serialized = serializeUser(user);
+  const welcomeEmail = buildWelcomeEmail({
+    name: serialized.name,
+    role: serialized.role,
+  });
+  void sendMail({ to: serialized.email, ...welcomeEmail });
+
+  return serialized;
 }
 
 export async function getCurrentUser(userId: string): Promise<SafeUser> {
@@ -77,5 +93,12 @@ export async function getCurrentUser(userId: string): Promise<SafeUser> {
     throw new ApiError(401, "Authentication required");
   }
 
-  return serializeUser(user);
+  const serialized = serializeUser(user);
+  const welcomeEmail = buildWelcomeEmail({
+    name: serialized.name,
+    role: serialized.role,
+  });
+  void sendMail({ to: serialized.email, ...welcomeEmail });
+
+  return serialized;
 }
