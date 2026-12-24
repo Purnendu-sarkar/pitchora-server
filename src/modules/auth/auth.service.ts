@@ -73,14 +73,7 @@ export async function loginUser(input: LoginInput): Promise<SafeUser> {
     );
   }
 
-  const serialized = serializeUser(user);
-  const welcomeEmail = buildWelcomeEmail({
-    name: serialized.name,
-    role: serialized.role,
-  });
-  void sendMail({ to: serialized.email, ...welcomeEmail });
-
-  return serialized;
+  return serializeUser(user);
 }
 
 export async function getCurrentUser(userId: string): Promise<SafeUser> {
@@ -93,12 +86,5 @@ export async function getCurrentUser(userId: string): Promise<SafeUser> {
     throw new ApiError(401, "Authentication required");
   }
 
-  const serialized = serializeUser(user);
-  const welcomeEmail = buildWelcomeEmail({
-    name: serialized.name,
-    role: serialized.role,
-  });
-  void sendMail({ to: serialized.email, ...welcomeEmail });
-
-  return serialized;
+  return serializeUser(user);
 }

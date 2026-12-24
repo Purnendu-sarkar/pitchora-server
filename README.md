@@ -18,7 +18,7 @@ Backend REST API for **Pitchora** (*"Find your turf. Book your hour. Play your g
 - **Framework:** Express 5
 - **Database & ORM:** PostgreSQL (Neon) + Prisma 7 (`@prisma/adapter-pg` + `pg`)
 - **Authentication & Security:** JWT (`jsonwebtoken` in `httpOnly` cookie), `bcryptjs`, Google OAuth 2.0, `express-rate-limit`, Helmet, CORS, Cookie Parser, Zod
-- **Media, Payments & Docs:** Multer + Cloudinary (`cloudinary`), SSLCommerz Hosted Checkout + Validation API, PDFKit, Nodemailer
+- **Media, Payments & Docs:** Multer + Cloudinary (`cloudinary`), SSLCommerz Hosted Checkout + Validation API, PDFKit, Brevo HTTPS API + Nodemailer
 
 ## Local Setup
 
@@ -156,7 +156,7 @@ Player requests slot -> PENDING_APPROVAL -> (owner approves) -> APPROVED -> (Ste
 - **Server-side verification:** Browser redirects never confirm a booking. Both `POST /api/v1/payments/success` and `POST /api/v1/payments/ipn` call a shared idempotent validator that queries SSLCommerz's `validationserverAPI.php` with `val_id` and verifies `VALID`/`VALIDATED`, `tran_id`, integer `totalPrice`, and `BDT` currency before marking the payment `SUCCESS` and the booking `CONFIRMED` + `PAID`.
 - **Local vs deployed IPN:** SSLCommerz's server-to-server IPN cannot reach `http://localhost:5000`, so locally the `success` callback + validation API path confirms the booking; once deployed with a public `SERVER_PUBLIC_URL`, both IPN and `success` work through the same idempotent function.
 - **PDF Invoice:** `GET /api/v1/bookings/:id/invoice` streams an `application/pdf` invoice (`pdfkit`) for `PAID` bookings to the booking's player, turf owner, or admin.
-- **Optional SMTP:** When `SMTP_*` / `MAIL_FROM` variables are omitted, confirmation emails are skipped with a server log line and never fail a payment.
+- **Transactional Email (Brevo HTTPS API + SMTP fallback):** Uses the Brevo HTTPS API (`BREVO_API_KEY`) as primary transport (needed because Render blocks outbound SMTP), falls back to Nodemailer SMTP (`SMTP_*` + `MAIL_FROM`) for local development, and logs-and-skips cleanly without failing requests when neither is configured. Sends a welcome email on registration (email/password or first-time Google sign-up), a confirmation email on any admin role transition (`PLAYER`, `TURF_OWNER`, or `ADMIN`), and booking payment confirmation emails.
 
 | Method | Path                             | Who                    | Notes                                                       |
 | ------ | -------------------------------- | ---------------------- | ----------------------------------------------------------- |
@@ -230,7 +230,8 @@ Seeded accounts can have their passwords overridden via `SEED_ADMIN_PASSWORD`, `
 | `SSLCOMMERZ_STORE_ID`   | *Optional*              | SSLCommerz store ID (payment init returns `503` if missing)            |
 | `SSLCOMMERZ_STORE_PASSWORD` | *Optional*          | SSLCommerz store password                                              |
 | `SSLCOMMERZ_IS_SANDBOX` | `true`                  | Uses `sandbox.sslcommerz.com` when `true`, `securepay` when `false`    |
-| `SMTP_HOST`             | *Optional*              | SMTP server hostname for confirmation emails                           |
+| `BREVO_API_KEY`         | *Optional*              | Primary Brevo HTTPS API key for email delivery (recommended on Render) |
+| `SMTP_HOST`             | *Optional*              | SMTP fallback hostname for local email delivery                        |
 | `SMTP_PORT`             | *Optional*              | SMTP server port (e.g. `587` or `465`)                                 |
 | `SMTP_USER`             | *Optional*              | SMTP username                                                          |
 | `SMTP_PASS`             | *Optional*              | SMTP password                                                          |
@@ -269,7 +270,7 @@ src/
   lib/
     prisma.ts               # PrismaClient singleton using @prisma/adapter-pg
     cloudinary.ts           # Cloudinary upload_stream and asset delete helpers
-    mailer.ts               # Optional Nodemailer SMTP helper
+    mailer.ts               # Brevo HTTPS API + Nodemailer SMTP mailer helper
   modules/
     auth/                   # Register, login, logout, /me, Google OAuth flow
     admin/                  # Admin user, turf moderation, booking, and payment routes
