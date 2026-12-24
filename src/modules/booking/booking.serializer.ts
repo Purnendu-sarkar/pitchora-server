@@ -47,6 +47,12 @@ export interface SerializedBookingPlayer {
   email?: string;
 }
 
+export interface SerializedBookingReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+}
+
 export interface SerializedBooking {
   id: string;
   playerId: string;
@@ -68,6 +74,7 @@ export interface SerializedBooking {
   createdAt: Date;
   updatedAt: Date;
   hasReview: boolean;
+  myReview: SerializedBookingReview | null;
   turf: BookingWithRelations["turf"];
   player: SerializedBookingPlayer;
 }
@@ -75,6 +82,7 @@ export interface SerializedBooking {
 export function serializeBooking(
   booking: BookingWithRelations,
   viewerRole: Role,
+  turfReview: SerializedBookingReview | null = null,
 ): SerializedBooking {
   // Never expose another user's email or phone to players; owners see player name + phone; admins see all.
   const player: SerializedBookingPlayer =
@@ -119,7 +127,8 @@ export function serializeBooking(
     cancelReason: booking.cancelReason,
     createdAt: booking.createdAt,
     updatedAt: booking.updatedAt,
-    hasReview: Boolean(booking.review),
+    hasReview: Boolean(turfReview ?? booking.review),
+    myReview: turfReview,
     turf: booking.turf,
     player,
   };

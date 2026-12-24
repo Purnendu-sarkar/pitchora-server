@@ -18,7 +18,7 @@ import {
   serializeBooking,
   type SerializedBooking,
 } from "../booking/booking.serializer.js";
-import { expireStaleBookings } from "../booking/booking.service.js";
+import { syncBookingLifecycles } from "../booking/booking.service.js";
 import {
   PAYMENT_INCLUDE,
   serializePayment,
@@ -61,6 +61,9 @@ export interface PlayerDashboardStats {
   totalSpent: number;
   pendingApprovals: number;
   awaitingPayment: number;
+  awaitingReview: number;
+  reviewsGivenCount: number;
+  averageRatingGiven: number | null;
   recentBookings: SerializedBooking[];
   bookingsByStatus: StatusCountItem[];
   last7Days: DailyBookingPoint[];
@@ -197,13 +200,15 @@ function fill7DayRevenue(
 export async function getPlayerDashboard(
   playerId: string,
 ): Promise<PlayerDashboardStats> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
   const ctx = buildDashboardTimeContext();
 
   const [
     statusGroups,
     upcomingBookings,
     awaitingPayment,
+    awaitingReviewTurfs,
+    reviewAgg,
     spentAgg,
     recentRows,
     dailyBookingRows,
@@ -226,6 +231,24 @@ export async function getPlayerDashboard(
         status: BookingStatus.APPROVED,
         paymentStatus: { in: [PaymentStatus.UNPAID, PaymentStatus.FAILED] },
       },
+    }),
+    prisma.booking.findMany({
+      where: {
+        playerId,
+        status: BookingStatus.COMPLETED,
+        turf: {
+          reviews: {
+            none: { playerId },
+          },
+        },
+      },
+      distinct: ["turfId"],
+      select: { turfId: true },
+    }),
+    prisma.review.aggregate({
+      where: { playerId },
+      _count: { _all: true },
+      _avg: { rating: true },
     }),
     prisma.payment.aggregate({
       where: {
@@ -260,6 +283,11 @@ export async function getPlayerDashboard(
     (sum, item) => sum + item.count,
     0,
   );
+  const reviewsGivenCount = reviewAgg._count._all;
+  const averageRatingGiven =
+    reviewsGivenCount > 0 && reviewAgg._avg.rating !== null
+      ? Math.round(reviewAgg._avg.rating * 10) / 10
+      : null;
 
   return {
     totalBookings,
@@ -268,6 +296,9 @@ export async function getPlayerDashboard(
     totalSpent: spentAgg._sum.amount ?? 0,
     pendingApprovals: countByStatus.get(BookingStatus.PENDING_APPROVAL) ?? 0,
     awaitingPayment,
+    awaitingReview: awaitingReviewTurfs.length,
+    reviewsGivenCount,
+    averageRatingGiven,
     recentBookings: recentRows.map((row) => serializeBooking(row, Role.PLAYER)),
     bookingsByStatus,
     last7Days: fill7DayBookings(ctx.last7Days, dailyBookingRows),
@@ -277,7 +308,7 @@ export async function getPlayerDashboard(
 export async function getOwnerDashboard(
   ownerId: string,
 ): Promise<OwnerDashboardStats> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
   const ctx = buildDashboardTimeContext();
 
   const [
@@ -398,7 +429,7 @@ export async function getOwnerDashboard(
 }
 
 export async function getAdminDashboard(): Promise<AdminDashboardStats> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
   const ctx = buildDashboardTimeContext();
 
   const [

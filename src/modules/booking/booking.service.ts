@@ -17,6 +17,7 @@ import {
 import {
   notifyBookingApproved,
   notifyBookingCancelled,
+  notifyBookingCompleted,
   notifyBookingRejected,
   notifyBookingRequest,
 } from "../notification/notification.service.js";
@@ -105,11 +106,79 @@ export async function expireStaleBookings(): Promise<number> {
   return result.count;
 }
 
+export async function autoCompletePastBookings(): Promise<number> {
+  const now = new Date();
+  const dhakaNow = getDhakaNow(now);
+  const todayUtc = parseDateOnlyToUtc(dhakaNow.dateStr);
+
+  const candidates = await prisma.booking.findMany({
+    where: {
+      status: BookingStatus.CONFIRMED,
+      OR: [
+        { bookingDate: { lt: todayUtc } },
+        { bookingDate: todayUtc, endHour: { lte: dhakaNow.hour } },
+      ],
+    },
+    select: {
+      id: true,
+      playerId: true,
+      turf: {
+        select: {
+          name: true,
+        },
+      },
+    },
+  });
+
+  if (candidates.length === 0) {
+    return 0;
+  }
+
+  let completedCount = 0;
+
+  for (const candidate of candidates) {
+    const transitioned = await prisma.$transaction(async (tx) => {
+      // Transition guard ensures concurrent requests never fire duplicate notifications
+      const updated = await tx.booking.updateMany({
+        where: {
+          id: candidate.id,
+          status: BookingStatus.CONFIRMED,
+        },
+        data: {
+          status: BookingStatus.COMPLETED,
+          completedAt: now,
+        },
+      });
+
+      if (updated.count === 1) {
+        await notifyBookingCompleted(
+          {
+            playerId: candidate.playerId,
+            turfName: candidate.turf.name,
+          },
+          tx,
+        );
+        return 1;
+      }
+      return 0;
+    });
+
+    completedCount += transitioned;
+  }
+
+  return completedCount;
+}
+
+export async function syncBookingLifecycles(): Promise<void> {
+  await expireStaleBookings();
+  await autoCompletePastBookings();
+}
+
 export async function getTurfAvailability(
   slug: string,
   dateStr: string,
 ): Promise<TurfAvailabilityResult> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const dhakaNow = getDhakaNow();
   if (dateStr < dhakaNow.dateStr) {
@@ -166,7 +235,7 @@ export async function createBooking(
   playerId: string,
   input: CreateBookingInput,
 ): Promise<SerializedBooking> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const dhakaNow = getDhakaNow();
   const maxDateStr = addDaysToYmd(dhakaNow.dateStr, MAX_ADVANCE_BOOKING_DAYS);
@@ -274,7 +343,7 @@ export async function listPlayerBookings(
   playerId: string,
   query: ListMyBookingsQuery,
 ): Promise<PaginatedBookingsResult> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const { status, page, limit } = query;
   const where: Prisma.BookingWhereInput = {
@@ -294,8 +363,34 @@ export async function listPlayerBookings(
     prisma.booking.count({ where }),
   ]);
 
+  const turfIds = Array.from(new Set(rows.map((row) => row.turfId)));
+  const playerReviews =
+    turfIds.length > 0
+      ? await prisma.review.findMany({
+          where: {
+            playerId,
+            turfId: { in: turfIds },
+          },
+          select: {
+            id: true,
+            turfId: true,
+            rating: true,
+            comment: true,
+          },
+        })
+      : [];
+
+  const reviewByTurf = new Map(
+    playerReviews.map((review) => [
+      review.turfId,
+      { id: review.id, rating: review.rating, comment: review.comment },
+    ]),
+  );
+
   return {
-    bookings: rows.map((row) => serializeBooking(row, Role.PLAYER)),
+    bookings: rows.map((row) =>
+      serializeBooking(row, Role.PLAYER, reviewByTurf.get(row.turfId) ?? null),
+    ),
     meta: {
       page,
       limit,
@@ -309,7 +404,7 @@ export async function listOwnerBookings(
   ownerId: string,
   query: ListOwnerBookingsQuery,
 ): Promise<PaginatedBookingsResult> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const { status, date, page, limit } = query;
   const where: Prisma.BookingWhereInput = {
@@ -379,7 +474,7 @@ export async function getBookingById(
   actor: Actor,
   bookingId: string,
 ): Promise<SerializedBooking> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const booking = await prisma.booking.findUnique({
     where: { id: bookingId },
@@ -404,14 +499,31 @@ export async function getBookingById(
       ? Role.TURF_OWNER
       : Role.PLAYER;
 
-  return serializeBooking(booking, viewerRole);
+  const turfReview =
+    viewerRole === Role.PLAYER
+      ? await prisma.review.findUnique({
+          where: {
+            playerId_turfId: {
+              playerId: actor.id,
+              turfId: booking.turfId,
+            },
+          },
+          select: {
+            id: true,
+            rating: true,
+            comment: true,
+          },
+        })
+      : null;
+
+  return serializeBooking(booking, viewerRole, turfReview);
 }
 
 export async function approveBooking(
   ownerId: string,
   bookingId: string,
 ): Promise<SerializedBooking> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const now = new Date();
 
@@ -483,7 +595,7 @@ export async function rejectBooking(
   bookingId: string,
   reason?: string,
 ): Promise<SerializedBooking> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const updated = await prisma.$transaction(async (tx) => {
     const existing = await tx.booking.findUnique({
@@ -542,7 +654,7 @@ export async function cancelBooking(
   bookingId: string,
   reason?: string,
 ): Promise<SerializedBooking> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const now = new Date();
 
@@ -673,7 +785,7 @@ export async function completeBooking(
       );
     }
 
-    return tx.booking.update({
+    const booking = await tx.booking.update({
       where: { id: bookingId },
       data: {
         status: BookingStatus.COMPLETED,
@@ -681,6 +793,16 @@ export async function completeBooking(
       },
       include: BOOKING_INCLUDE,
     });
+
+    await notifyBookingCompleted(
+      {
+        playerId: existing.playerId,
+        turfName: existing.turf.name,
+      },
+      tx,
+    );
+
+    return booking;
   });
 
   return serializeBooking(updated, actor.role);
@@ -689,7 +811,7 @@ export async function completeBooking(
 export async function listAdminBookings(
   query: AdminListBookingsQuery,
 ): Promise<PaginatedBookingsResult> {
-  await expireStaleBookings();
+  await syncBookingLifecycles();
 
   const { status, search, page, limit } = query;
   const where: Prisma.BookingWhereInput = {

@@ -118,6 +118,25 @@ export async function notifyBookingApproved(
   );
 }
 
+export async function notifyBookingCompleted(
+  params: {
+    playerId: string;
+    turfName: string;
+  },
+  tx?: Prisma.TransactionClient,
+) {
+  return createNotification(
+    {
+      userId: params.playerId,
+      type: NotificationType.GENERAL,
+      title: `Your game at ${params.turfName} is complete — how was it?`,
+      message: `Share a quick rating and review for ${params.turfName} to help other players.`,
+      link: "/dashboard/player/bookings",
+    },
+    tx,
+  );
+}
+
 export async function notifyBookingRejected(
   params: {
     playerId: string;

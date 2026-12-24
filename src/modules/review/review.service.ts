@@ -1,6 +1,7 @@
 import { BookingStatus, Prisma, TurfStatus } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
+import { syncBookingLifecycles } from "../booking/booking.service.js";
 import { notifyOwnerNewReview } from "../notification/notification.service.js";
 import type { PaginationMeta } from "../turf/turf.service.js";
 import type {
@@ -129,6 +130,7 @@ export async function getReviewEligibility(
   playerId: string,
   slug: string,
 ): Promise<ReviewEligibilityResult> {
+  await syncBookingLifecycles();
   const turf = await findApprovedTurfBySlug(slug);
 
   const [existingReview, completedBooking] = await Promise.all([
@@ -180,6 +182,7 @@ export async function createTurfReview(
   slug: string,
   input: CreateReviewInput,
 ): Promise<SerializedReview> {
+  await syncBookingLifecycles();
   const turf = await findApprovedTurfBySlug(slug);
 
   try {
