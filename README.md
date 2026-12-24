@@ -200,15 +200,15 @@ All dashboard endpoints run `expireStaleBookings()` first and return real aggreg
 
 ## Demo Accounts (Demo Only)
 
-Seeded accounts can have their passwords overridden via `SEED_ADMIN_PASSWORD`, `SEED_OWNER_PASSWORD`, and `SEED_PLAYER_PASSWORD` in `.env`.
+Hero demo accounts (plus supporting seeded accounts, passwords overridable via `HERO_*_PASSWORD` / `SEED_*_PASSWORD` in `.env`):
 
-| Role         | Email                 | Default Demo Password |
-| ------------ | --------------------- | --------------------- |
-| `ADMIN`      | `admin@pitchora.com`  | `Admin@123`           |
-| `TURF_OWNER` | `owner@pitchora.com`  | `Owner@123`           |
-| `PLAYER`     | `player@pitchora.com` | `Player@123`          |
+| Role         | Email                              | Default Demo Password |
+| ------------ | ---------------------------------- | --------------------- |
+| `ADMIN`      | `dsr102.purnendu@gmail.com`        | `HeroAdmin@123`       |
+| `TURF_OWNER` | `hellopurnendusarkar590@gmail.com` | `HeroOwner@123`       |
+| `PLAYER`     | `saikat21112@gmail.com`            | `HeroPlayer@123`      |
 
-*(Additional realistic Bangladeshi player and owner accounts are also seeded for dashboard and admin views.)*
+*(Additional supporting Bangladeshi accounts are seeded including `admin@pitchora.com` / `Admin@123`, `owner@pitchora.com` / `Owner@123`, and `player@pitchora.com` / `Player@123`.)*
 
 ## Environment Variables
 
