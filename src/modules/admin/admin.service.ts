@@ -9,7 +9,7 @@ import {
   TurfStatus,
   UserStatus,
 } from "@prisma/client";
-import { buildAdminPromotionEmail } from "../../lib/email-templates.js";
+import { buildRoleChangedEmail } from "../../lib/email-templates.js";
 import { sendMail } from "../../lib/mailer.js";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
@@ -165,6 +165,30 @@ export async function listUsers(
   };
 }
 
+const ROLE_CHANGE_NOTIFICATIONS: Record<
+  Role,
+  { title: string; message: string; link: string }
+> = {
+  [Role.ADMIN]: {
+    title: "You have been granted Admin access",
+    message:
+      "Your role was updated to Admin. You can now manage users, turf approvals, bookings, and payments.",
+    link: "/dashboard/admin",
+  },
+  [Role.TURF_OWNER]: {
+    title: "Your account role is now Turf Owner",
+    message:
+      "An administrator updated your role to Turf Owner. Add your turf listing and manage booking requests.",
+    link: "/dashboard/owner",
+  },
+  [Role.PLAYER]: {
+    title: "Your account role is now Player",
+    message:
+      "An administrator updated your role to Player. Browse approved turfs and book your next hour.",
+    link: "/dashboard/player",
+  },
+};
+
 export async function updateUserRole(
   targetUserId: string,
   nextRole: Role,
@@ -174,7 +198,7 @@ export async function updateUserRole(
     throw new ApiError(400, "You cannot change your own role");
   }
 
-  const { user, promotedToAdmin } = await prisma.$transaction(async (tx) => {
+  const { user, roleChanged } = await prisma.$transaction(async (tx) => {
     const target = await tx.user.findUnique({
       where: { id: targetUserId },
       select: { id: true, role: true },
@@ -199,18 +223,14 @@ export async function updateUserRole(
       select: SAFE_USER_SELECT,
     });
 
-    const isPromotionToAdmin =
-      target.role !== Role.ADMIN && nextRole === Role.ADMIN;
+    const didRoleChange = target.role !== nextRole;
 
-    if (isPromotionToAdmin) {
+    if (didRoleChange) {
       await createNotification(
         {
           userId: updated.id,
           type: NotificationType.GENERAL,
-          title: "You have been granted Admin access",
-          message:
-            "Your role was updated to Admin. You can now manage users, turf approvals, bookings, and payments.",
-          link: "/dashboard/admin",
+          ...ROLE_CHANGE_NOTIFICATIONS[nextRole],
         },
         tx,
       );
@@ -218,13 +238,16 @@ export async function updateUserRole(
 
     return {
       user: serializeUser(updated),
-      promotedToAdmin: isPromotionToAdmin,
+      roleChanged: didRoleChange,
     };
   });
 
-  if (promotedToAdmin) {
-    const promotionEmail = buildAdminPromotionEmail({ name: user.name });
-    void sendMail({ to: user.email, ...promotionEmail });
+  if (roleChanged) {
+    const roleEmail = buildRoleChangedEmail({
+      name: user.name,
+      role: nextRole,
+    });
+    void sendMail({ to: user.email, ...roleEmail });
   }
 
   return user;

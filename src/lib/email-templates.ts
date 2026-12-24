@@ -180,35 +180,100 @@ export function buildWelcomeEmail(params: { name: string; role: Role }) {
   return { subject, text, html };
 }
 
-export function buildAdminPromotionEmail(params: { name: string }) {
-  const ctaPath = "/dashboard/admin";
-  const ctaUrl = buildClientUrl(ctaPath);
-  const subject = "You now have Pitchora Admin access";
+interface RoleChangeCopy {
+  subject: string;
+  headline: string;
+  introText: string;
+  introHtml: string;
+  sectionTitle: string;
+  bullets: string[];
+  ctaLabel: string;
+  ctaPath: string;
+  footerNote: string;
+}
+
+const ROLE_CHANGE_COPY: Record<Role, RoleChangeCopy> = {
+  [Role.ADMIN]: {
+    subject: "You now have Pitchora Admin access",
+    headline: "You are now a Pitchora Admin",
+    introText: "Your Pitchora account role has been updated to Admin.",
+    introHtml:
+      "An administrator has updated your Pitchora account to <strong>Admin</strong>.",
+    sectionTitle: "Your Admin Console permissions:",
+    bullets: [
+      "View user details, change roles, and block or restore accounts.",
+      "Review and moderate pending turf listings (Approve / Reject / Suspend).",
+      "Audit all platform bookings and SSLCommerz payment records.",
+    ],
+    ctaLabel: "Open Admin Console",
+    ctaPath: "/dashboard/admin",
+    footerNote:
+      "If you weren't expecting this permission change, review account activity in the Admin Console.",
+  },
+  [Role.TURF_OWNER]: {
+    subject: "Your Pitchora account is now a Turf Owner",
+    headline: "You are now a Pitchora Turf Owner",
+    introText: "Your Pitchora account role has been updated to Turf Owner.",
+    introHtml:
+      "An administrator has updated your Pitchora account to <strong>Turf Owner</strong>.",
+    sectionTitle: "What you can do from your Owner Dashboard:",
+    bullets: [
+      "Add turf listings and upload gallery photos (new listings enter Pending until approved).",
+      "Approve or reject incoming hourly booking requests.",
+      "Track verified payouts and 7-day revenue analytics.",
+    ],
+    ctaLabel: "Open Owner Dashboard",
+    ctaPath: "/dashboard/owner",
+    footerNote:
+      "If you weren't expecting this role change, please check your account settings.",
+  },
+  [Role.PLAYER]: {
+    subject: "Your Pitchora account is now a Player",
+    headline: "You are now a Pitchora Player",
+    introText: "Your Pitchora account role has been updated to Player.",
+    introHtml:
+      "An administrator has updated your Pitchora account to <strong>Player</strong>.",
+    sectionTitle: "What you can do from your Player Dashboard:",
+    bullets: [
+      "Browse and filter approved Dhaka turfs by area, sport, and hourly price.",
+      "Request hourly slots with database slot-lock protection against double bookings.",
+      "Pay online after owner approval and download verified PDF invoices.",
+    ],
+    ctaLabel: "Open Player Dashboard",
+    ctaPath: "/dashboard/player",
+    footerNote:
+      "If you weren't expecting this role change, please check your account settings.",
+  },
+};
+
+export function buildRoleChangedEmail(params: { name: string; role: Role }) {
+  const copy = ROLE_CHANGE_COPY[params.role];
+  const ctaUrl = buildClientUrl(copy.ctaPath);
 
   const text = [
     `Hi ${params.name},`,
     "",
-    "Your Pitchora account role has been updated to Admin.",
-    "You now have access to platform oversight in the Admin Console:",
-    "- Manage user roles and account status",
-    "- Approve, reject, or suspend turf listings",
-    "- Monitor platform bookings and audit verified payments",
+    copy.introText,
+    copy.sectionTitle,
+    ...copy.bullets.map((line) => `- ${line}`),
     "",
-    `Open Admin Console: ${ctaUrl}`,
+    `${copy.ctaLabel}: ${ctaUrl}`,
     "",
     "Find your turf. Book your hour. Play your game.",
     "Pitchora",
   ].join("\n");
 
+  const bulletsHtml = copy.bullets
+    .map((line) => `• ${escapeHtml(line)}`)
+    .join("<br />\n          ");
+
   const bodyHtml = `
-    <p style="margin:0 0 12px 0;">An administrator has updated your Pitchora account to <strong>Admin</strong>.</p>
+    <p style="margin:0 0 12px 0;">${copy.introHtml}</p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FBF9F1;border:1px solid #E2E8D8;border-radius:12px;padding:14px 16px;margin:14px 0;">
       <tr>
         <td style="font-size:14px;line-height:1.6;color:#1C2B24;">
-          <strong>Your Admin Console permissions:</strong><br />
-          • View user details, change roles, and block or restore accounts.<br />
-          • Review and moderate pending turf listings (Approve / Reject / Suspend).<br />
-          • Audit all platform bookings and SSLCommerz payment records.
+          <strong>${escapeHtml(copy.sectionTitle)}</strong><br />
+          ${bulletsHtml}
         </td>
       </tr>
     </table>
@@ -216,13 +281,17 @@ export function buildAdminPromotionEmail(params: { name: string }) {
 
   const html = renderBrandedEmailLayout({
     eyebrow: "Role Updated",
-    headline: "You are now a Pitchora Admin",
+    headline: copy.headline,
     recipientName: params.name,
     bodyHtml,
-    ctaLabel: "Open Admin Console",
-    ctaPath,
-    footerNote: "If you weren't expecting this permission change, review account activity in the Admin Console.",
+    ctaLabel: copy.ctaLabel,
+    ctaPath: copy.ctaPath,
+    footerNote: copy.footerNote,
   });
 
-  return { subject, text, html };
+  return { subject: copy.subject, text, html };
+}
+
+export function buildAdminPromotionEmail(params: { name: string }) {
+  return buildRoleChangedEmail({ name: params.name, role: Role.ADMIN });
 }
