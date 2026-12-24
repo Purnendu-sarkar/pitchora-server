@@ -1531,11 +1531,14 @@ async function main(): Promise<void> {
     }
   }
 
+  await scaleNationwideData(todayYmd, usersByEmail.get(heroOwnerEmail)!.id);
+
   // Print summary counts
-  const [usersByRole, turfsByStatus, imageCount, bookingsByStatus, paymentsByStatus, reviewCount, wishlistCount, notificationCount] =
+  const [usersByRole, turfsByStatus, districtsCount, imageCount, bookingsByStatus, paymentsByStatus, reviewCount, wishlistCount, notificationCount] =
     await Promise.all([
       prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
       prisma.turf.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.turf.groupBy({ by: ["area"], where: { status: TurfStatus.APPROVED }, _count: { _all: true } }),
       prisma.turfImage.count(),
       prisma.booking.groupBy({ by: ["status"], _count: { _all: true } }),
       prisma.payment.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -1549,6 +1552,7 @@ async function main(): Promise<void> {
       {
         usersByRole,
         turfsByStatus,
+        approvedDistrictCount: districtsCount.length,
         imageCount,
         bookingsByStatus,
         paymentsByStatus,
@@ -1560,6 +1564,568 @@ async function main(): Promise<void> {
       2,
     ),
   );
+}
+
+async function scaleNationwideData(todayYmd: string, heroOwnerId: string): Promise<void> {
+  const d = (offset: number) => addDaysYmd(todayYmd, offset);
+
+  // Build reusable pools from Step 23 Cloudinary uploads (no duplicate Cloudinary uploads)
+  const existingPoolImgs = await prisma.turfImage.findMany({
+    where: { url: { startsWith: "https://res.cloudinary.com/" }, publicId: { not: null } },
+    select: { url: true, turf: { select: { sportType: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const poolBySport: Record<SportType, string[]> = {
+    FOOTBALL: [],
+    CRICKET: [],
+    BADMINTON: [],
+    MULTI_SPORT: [],
+  };
+  const fallbackPool: string[] = [];
+  for (const row of existingPoolImgs) {
+    if (!poolBySport[row.turf.sportType].includes(row.url)) {
+      poolBySport[row.turf.sportType].push(row.url);
+    }
+    if (!fallbackPool.includes(row.url)) {
+      fallbackPool.push(row.url);
+    }
+  }
+  if (fallbackPool.length === 0) {
+    throw new Error("No Step 23 Cloudinary turf image pool found.");
+  }
+
+  const avatarPool = (
+    await prisma.user.findMany({
+      where: { avatarUrl: { startsWith: "https://res.cloudinary.com/" } },
+      select: { avatarUrl: true },
+    })
+  )
+    .map((u) => u.avatarUrl!)
+    .filter(Boolean);
+
+  const [ownerHash, playerHash] = await Promise.all([
+    bcrypt.hash(process.env.SEED_OWNER_PASSWORD || "Owner@123", 10),
+    bcrypt.hash(process.env.SEED_PLAYER_PASSWORD || "Player@123", 10),
+  ]);
+
+  const extraOwners = [
+    { name: "Kamrul Hasan", email: "kamrul.owner@pitchora.com", phone: "+8801715100101" },
+    { name: "Rezaul Karim", email: "rezaul.owner@pitchora.com", phone: "+8801715100102" },
+    { name: "Sohel Rana", email: "sohel.owner@pitchora.com", phone: "+8801715100103" },
+    { name: "Nazmul Huda", email: "nazmul.owner@pitchora.com", phone: "+8801715100104" },
+    { name: "Mizanur Rahman", email: "mizanur.owner@pitchora.com", phone: "+8801715100105" },
+    { name: "Ashraful Hoque", email: "ashraful.owner@pitchora.com", phone: "+8801715100106" },
+    { name: "Anisur Rahman", email: "anisur.owner@pitchora.com", phone: "+8801715100107" },
+    { name: "Jahangir Alam", email: "jahangir.owner@pitchora.com", phone: "+8801715100108" },
+    { name: "Sharmin Akter", email: "sharmin.owner@pitchora.com", phone: "+8801715100109" },
+    { name: "Habibullah Bahar", email: "habib.owner@pitchora.com", phone: "+8801715100110" },
+    { name: "Masud Parvez", email: "masud.owner@pitchora.com", phone: "+8801715100111" },
+    { name: "Kazi Shakib", email: "shakib.owner@pitchora.com", phone: "+8801715100112" },
+    { name: "Tarek Mahmud", email: "tarek.owner@pitchora.com", phone: "+8801715100113" },
+    { name: "Nasrin Nahar", email: "nasrin.owner@pitchora.com", phone: "+8801715100114" },
+  ];
+
+  const extraPlayers = [
+    { name: "Arafat Sunny", email: "arafat.player@pitchora.com", phone: "+8801816200201" },
+    { name: "Nayeem Siddique", email: "nayeem.player@pitchora.com", phone: "+8801816200202" },
+    { name: "Tamim Iqbalur", email: "tamim.player@pitchora.com", phone: "+8801816200203" },
+    { name: "Raisa Chowdhury", email: "raisa.player@pitchora.com", phone: "+8801816200204" },
+    { name: "Shuvo Saha", email: "shuvo.player@pitchora.com", phone: "+8801816200205" },
+    { name: "Munna Hossain", email: "munna.player@pitchora.com", phone: "+8801816200206" },
+    { name: "Sajibur Rahman", email: "sajib.player@pitchora.com", phone: "+8801816200207" },
+    { name: "Rifat Zaman", email: "rifat.player@pitchora.com", phone: "+8801816200208" },
+    { name: "Ornob Das", email: "ornob.player@pitchora.com", phone: "+8801816200209" },
+    { name: "Maliha Tabassum", email: "maliha.player@pitchora.com", phone: "+8801816200210" },
+    { name: "Fahim Shahriar", email: "fahim.player@pitchora.com", phone: "+8801816200211" },
+    { name: "Sabbir Ahmed", email: "sabbir.player@pitchora.com", phone: "+8801816200212" },
+    { name: "Lamia Tasnim", email: "lamia.player@pitchora.com", phone: "+8801816200213" },
+    { name: "Emon Talukder", email: "emon.player@pitchora.com", phone: "+8801816200214" },
+    { name: "Hasan Mahmud", email: "hasan.player@pitchora.com", phone: "+8801816200215" },
+    { name: "Jubayer Alam", email: "jubayer.player@pitchora.com", phone: "+8801816200216" },
+    { name: "Sumaiya Islam", email: "sumaiya.player@pitchora.com", phone: "+8801816200217" },
+    { name: "Partho Sen", email: "partho.player@pitchora.com", phone: "+8801816200218" },
+    { name: "Touhidul Islam", email: "touhid.player@pitchora.com", phone: "+8801816200219" },
+    { name: "Samira Noor", email: "samira.player@pitchora.com", phone: "+8801816200220" },
+    { name: "Rashedul Bari", email: "rashed.player@pitchora.com", phone: "+8801816200221" },
+    { name: "Nabil Kabir", email: "nabil.player@pitchora.com", phone: "+8801816200222" },
+    { name: "Tahmid Hasan", email: "tahmid.player@pitchora.com", phone: "+8801816200223" },
+    { name: "Mahiya Akter", email: "mahiya.player@pitchora.com", phone: "+8801816200224" },
+  ];
+
+  const existingEmails = new Set(
+    (await prisma.user.findMany({ select: { email: true } })).map((u) => u.email),
+  );
+
+  const missingUsers = [
+    ...extraOwners
+      .filter((o) => !existingEmails.has(o.email))
+      .map((o, idx) => ({
+        name: o.name,
+        email: o.email,
+        passwordHash: ownerHash,
+        role: Role.TURF_OWNER,
+        status: UserStatus.ACTIVE,
+        phone: o.phone,
+        avatarUrl: avatarPool[idx % avatarPool.length]!,
+        createdAt: dhakaTimestamp(d(-18 + (idx % 12)), 11),
+      })),
+    ...extraPlayers
+      .filter((p) => !existingEmails.has(p.email))
+      .map((p, idx) => ({
+        name: p.name,
+        email: p.email,
+        passwordHash: playerHash,
+        role: Role.PLAYER,
+        status: UserStatus.ACTIVE,
+        phone: p.phone,
+        avatarUrl: avatarPool[(idx + 5) % avatarPool.length]!,
+        createdAt: dhakaTimestamp(d(-16 + (idx % 13)), 14),
+      })),
+  ];
+
+  if (missingUsers.length > 0) {
+    await prisma.user.createMany({ data: missingUsers, skipDuplicates: true });
+  }
+
+  const allOwners = await prisma.user.findMany({
+    where: { role: Role.TURF_OWNER },
+    select: { id: true, email: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const supportingOwnerIds = allOwners.filter((o) => o.id !== heroOwnerId).map((o) => o.id);
+
+  const supportingPlayers = await prisma.user.findMany({
+    where: { role: Role.PLAYER, NOT: { email: "saikat21112@gmail.com" } },
+    select: { id: true, email: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const DISTRICT_SPOTS: Array<{ district: string; spots: string[] }> = [
+    {
+      district: "Dhaka",
+      spots: [
+        "Motijheel", "Wari", "Shantinagar", "Eskaton", "Farmgate", "Tejgaon",
+        "Rampura", "Aftabnagar", "Mugda", "Bashabo", "Kalabagan", "Hazaribagh",
+        "Shyamoli", "Adabor", "Nikunja", "Kuril", "Mohakhali", "Shahbagh",
+        "Kakrail", "Malibagh", "Sutrapur", "Keraniganj", "Pallabi", "Kafrul",
+        "Banasree", "Demra",
+      ],
+    },
+    {
+      district: "Chattogram",
+      spots: [
+        "Agrabad", "GEC Circle", "Nasirabad", "Khulshi", "Halishahar", "Patenga",
+        "Panchlaish", "Muradpur", "Chawkbazar", "Jamal Khan", "Bahaddarhat", "Lalkhan Bazar",
+        "Pahartali", "Kotwali", "Chandgaon", "Bayazid", "Oxygen", "Fouzdarhat",
+        "Kalurghat", "Colonel Hat", "Sadarghat", "Dampara", "Sholoshahar", "Bakalia",
+      ],
+    },
+    {
+      district: "Gazipur",
+      spots: [
+        "Joydebpur", "Tongi", "Board Bazar", "Konabari", "Chandana", "Rajendrapur",
+        "Gazipura", "Bhogra", "Kaliakoir", "Sreepur", "Pubail", "Ershad Nagar",
+        "Cherag Ali", "Station Road", "College Gate", "Shafipur", "Mawna", "Kashimpur",
+      ],
+    },
+    {
+      district: "Narayanganj",
+      spots: [
+        "Chashara", "Fatullah", "Siddhirganj", "Rupganj", "Bandar", "Signboard",
+        "Khanpur", "Deobhog", "Panchabati", "Adamjee", "Araihazar", "Sonargaon",
+        "Kanchpur", "Shibu Market", "Jalkuri", "Bhuiyan Para",
+      ],
+    },
+    {
+      district: "Sylhet",
+      spots: [
+        "Zindabazar", "Amberkhana", "Shahjalal Upashahar", "Tilagarh", "Kumarpara", "Shibganj",
+        "Mirabazar", "Lamabazar", "Subidbazar", "Pathantula", "Mendibag", "Bagbari",
+        "Akhalia", "Modina Market", "Kadamtali", "Chowhatta", "Rikabi Bazar", "Majortila",
+        "Kazir Bazar", "Dargah Gate",
+      ],
+    },
+    {
+      district: "Khulna",
+      spots: [
+        "Sonadanga", "Khalishpur", "Boyra", "Daulatpur", "Gollamari", "Nirala",
+        "Shib Bari", "Moylapota", "Rupsha", "Mujgunni", "Tutpara", "Rayermahal",
+        "Zero Point", "Kashipur", "Bagmara", "Custom Ghat", "Phultala", "Tootpara",
+      ],
+    },
+    {
+      district: "Rajshahi",
+      spots: [
+        "Shaheb Bazar", "Padma Residential", "Kazla", "Uposhohor", "Motihar", "Vodra",
+        "Laxmipur", "Talaimari", "Binodpur", "New Market", "C&B More", "Kadirganj",
+        "Hetemkha", "Sapura", "Ranibazar", "Nawdapara", "Court Station", "Rajpara",
+      ],
+    },
+    {
+      district: "Cumilla",
+      spots: [
+        "Kandirpar", "Tomchambridge", "Kotbari", "Shashongacha", "Racecourse", "Jhautala",
+        "Police Lines", "Badurtala", "Dharmapur", "Chawkbazar", "Ranir Bazar", "Paduar Bazar",
+        "Alekharchar", "Halimanagar", "Bagichagaon", "Cantonment",
+      ],
+    },
+    {
+      district: "Mymensingh",
+      spots: [
+        "Ganginarpar", "Charpara", "Maskanda", "BAU Campus", "Town Hall", "Kanchijhuli",
+        "Choto Bazar", "Kewatkhali", "Shankipara", "Patgudam", "Bridge More", "Valuka",
+        "Trishal", "Akua",
+      ],
+    },
+    {
+      district: "Rangpur",
+      spots: [
+        "Jahaj Company More", "Dhap", "Lalbagh", "Modern More", "Satmatha", "Paira Chattar",
+        "College Road", "Medical More", "Kamarpara", "Alamnagar", "Shapla Chattar", "Carmichael Road",
+        "Mahiganj", "Tajhat",
+      ],
+    },
+    {
+      district: "Barishal",
+      spots: [
+        "Nathullabad", "Rupatali", "Sadar Road", "Alekanda", "Chawkbazar", "Banglabazar",
+        "Kashipur", "C&B Road", "Sagardi", "Kalizira", "Amtala", "Brown Compound",
+        "Launch Ghat", "Kaunia",
+      ],
+    },
+    {
+      district: "Cox's Bazar",
+      spots: [
+        "Kolatoli", "Sugandha Point", "Laboni Beach", "Marine Drive", "Tekpara", "Bazarghata",
+        "Link Road", "Larpara", "Kalatoli Circle", "Himchari", "Inani", "Jhilongja",
+        "Eidgaon", "Ramu",
+      ],
+    },
+    {
+      district: "Bogura",
+      spots: [
+        "Satmatha", "Sherpur Road", "Thanthania", "Jaleswaritola", "Malotinagar", "Fulbari",
+        "Nishindara", "Colony", "Banani Bogura", "Kalitola", "Khandar", "Gohail Road",
+      ],
+    },
+    {
+      district: "Jashore",
+      spots: [
+        "Chachra", "Arabpur", "New Market", "Rail Road", "Doratana", "Bejpara",
+        "Monihar", "Upashahar", "Palbari", "Nazir Shankar", "Kharki", "Jhumjhumpur",
+      ],
+    },
+    {
+      district: "Savar",
+      spots: [
+        "Bank Town", "Genda", "Ashulia", "Radio Colony", "Savar Bazar", "Jahangirnagar",
+        "Thana Stand", "Hemayetpur", "Zirabo", "EPZ Gate", "Jamgora", "Aminbazar",
+      ],
+    },
+    {
+      district: "Narsingdi",
+      spots: [
+        "Velanagar", "Brahmondi", "Madhabdi", "Raipura", "Chinishpur", "Panchdona",
+        "Shaheprotab", "Basail", "Ghorashal", "Shibpur",
+      ],
+    },
+    {
+      district: "Tangail",
+      spots: [
+        "Victoria Road", "Sabalia", "Akur Takur Para", "Santosh", "Korotia", "Baby Stand",
+        "Nirala More", "Biswas Betka", "College Para", "Elenga",
+      ],
+    },
+    {
+      district: "Feni",
+      spots: [
+        "Trunk Road", "Mohipal", "Pathanbari", "Masterpara", "Academy Road", "Rampur",
+        "Daganbhuiyan", "Chhagalnaiya", "Parshuram", "Sadar Hospital Road",
+      ],
+    },
+    {
+      district: "Dinajpur",
+      spots: [
+        "Munshipara", "Kalur More", "Balubari", "Suihari", "Lili More", "Paharpur",
+        "Charubabur More", "Nimnagar", "Ghashipara", "Bochaganj",
+      ],
+    },
+    {
+      district: "Kushtia",
+      spots: [
+        "Majampur", "Court Para", "Chourhash", "Thanapara", "Amlapara", "Kumarkhali",
+        "Bheramara", "Millpara", "Jugia", "Mazampur Gate",
+      ],
+    },
+    {
+      district: "Pabna",
+      spots: [
+        "Edward College Road", "Shalgaria", "Attua", "Radhanagar", "Abdul Hamid Road", "Dilalpur",
+        "Kachari Para", "Kalachandpara", "Hemayetpur Pabna", "Ishwardi",
+      ],
+    },
+    // 25 Additional Bangladesh Districts (>=5 turfs each -> 46 total marquee districts)
+    { district: "Kishoreganj", spots: ["Gurudayal Road", "Station Road", "Boro Bazar", "Kharampatti", "Gaital"] },
+    { district: "Netrokona", spots: ["Satpai", "Thana Road", "Malni", "Boro Bazar", "Kurpar"] },
+    { district: "Jamalpur", spots: ["Faujdarpara", "Station Road", "Doyamoyee", "Bakultala", "Shekhervita"] },
+    { district: "Sherpur", spots: ["New Market", "Kharampore", "Gouripur", "Nabinagar", "Sheri Bridge"] },
+    { district: "Manikganj", spots: ["Beutha", "Bus Stand", "Seota", "Dasora", "Joyra"] },
+    { district: "Munshiganj", spots: ["Super Market", "Kachari", "Mirkadim", "Panchasar", "Hatimara"] },
+    { district: "Faridpur", spots: ["Ambika Hall", "Jiltuli", "Goalchamot", "Alipur", "Tepakhola"] },
+    { district: "Madaripur", spots: ["Lake View Road", "Puran Bazar", "Charmuguria", "College Road", "Mostafapur"] },
+    { district: "Gopalganj", spots: ["Launch Ghat", "Bangabandhu Road", "Miya Para", "Ghona Para", "Thana Para"] },
+    { district: "Rajbari", spots: ["Boro Pul", "Sajjankanda", "Binodpur", "Pana Bazar", "Lakshmikol"] },
+    { district: "Brahmanbaria", spots: ["Kawtali", "Medda", "Paikpara", "Gokarna", "Kandirpara"] },
+    { district: "Chandpur", spots: ["Kalibari", "Puran Bazar", "Mission Road", "Biponi Bag", "Comilla Road"] },
+    { district: "Noakhali", spots: ["Maijdee Court", "Sonapur", "Chowmuhani", "Harinarayanpur", "Hospital Road"] },
+    { district: "Lakshmipur", spots: ["Jhumur", "Chawk Bazar", "Mandari", "Bhabaniganj", "Raipur"] },
+    { district: "Rangamati", spots: ["Reserve Bazar", "Tabalchari", "Vedvedi", "Rajbari", "Banarupa"] },
+    { district: "Bandarban", spots: ["Traffic More", "Balaghata", "Ujanipara", "Meghla", "Sualok"] },
+    { district: "Habiganj", spots: ["Chawk Bazar", "Umednagar", "Shayestaganj", "Shaistanagar", "Kalinagar"] },
+    { district: "Moulvibazar", spots: ["Court Road", "Choumuhona", "Sreemangal Road", "Mostafapur", "Shamsernagar Road"] },
+    { district: "Sunamganj", spots: ["Alfat Square", "Tegharia", "Ukilpara", "Hassan Nagar", "Boro Para"] },
+    { district: "Sirajganj", spots: ["SS Road", "Mujib Sarak", "Bazar Station", "Bahirgola", "Dhanbandi"] },
+    { district: "Natore", spots: ["Kanaikhali", "Madrasa More", "Bonpara", "Station Bazar", "Alaipur"] },
+    { district: "Naogaon", spots: ["Mukti More", "Baludanga", "Kajir More", "Chakdev", "Bazar Road"] },
+    { district: "Satkhira", spots: ["New Market", "Sultanpur", "Polashpole", "Munjitpur", "Patkelghata"] },
+    { district: "Bhola", spots: ["Bangla School More", "Kalibari Road", "Ukilpara", "Charfashion Road", "Kheyaghat"] },
+    { district: "Patuakhali", spots: ["Chowrasta", "Natun Bazar", "Kuakata Road", "Lebukhali", "Kalikapur"] },
+  ];
+
+  const VENUES_BY_SPORT: Record<SportType, string[]> = {
+    FOOTBALL: ["Turf Arena", "Kickoff Ground", "Futsal Zone", "United Pitch"],
+    CRICKET: ["Cricket Box", "Pace Pavilion", "Wicket Dome", "Sixers Arena"],
+    BADMINTON: ["Smash Hall", "Shuttle Court", "Feather Dome", "Racket Club"],
+    MULTI_SPORT: ["Sports Complex", "Athletic Hub", "Victory Court", "All-Star Turf"],
+  };
+
+  const SPORT_CYCLE: SportType[] = [
+    SportType.FOOTBALL,
+    SportType.MULTI_SPORT,
+    SportType.CRICKET,
+    SportType.BADMINTON,
+  ];
+
+  const AMENITY_SETS = [
+    ["Floodlights", "Parking", "Changing Room", "Drinking Water"],
+    ["Floodlights", "Washroom", "First Aid", "Seating"],
+    ["Indoor", "Equipment Rental", "Drinking Water", "Locker"],
+    ["Floodlights", "Lounge", "Parking", "Gallery", "Washroom"],
+    ["Shock-pad Turf", "Floodlights", "Changing Room", "Drinking Water"],
+  ];
+
+  const existingSlugs = new Set(
+    (await prisma.turf.findMany({ select: { slug: true } })).map((t) => t.slug),
+  );
+
+  const missingTurfs: Array<{
+    ownerId: string;
+    name: string;
+    slug: string;
+    description: string;
+    sportType: SportType;
+    area: string;
+    address: string;
+    city: string;
+    pricePerHour: number;
+    openingHour: number;
+    closingHour: number;
+    amenities: string[];
+    status: TurfStatus;
+    createdAt: Date;
+  }> = [];
+
+  let globalIdx = 0;
+  for (let groupIdx = 0; groupIdx < DISTRICT_SPOTS.length; groupIdx++) {
+    const group = DISTRICT_SPOTS[groupIdx]!;
+    for (let sIdx = 0; sIdx < group.spots.length; sIdx++) {
+      const spot = group.spots[sIdx]!;
+      const sportType = SPORT_CYCLE[(globalIdx + sIdx) % SPORT_CYCLE.length]!;
+      const suffixes = VENUES_BY_SPORT[sportType];
+      const suffix = suffixes[(globalIdx + sIdx) % suffixes.length]!;
+      const name = `${spot} ${suffix}`;
+      const baseSlug = `${spot}-${group.district}-${suffix}`
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const slug = baseSlug;
+
+      if (!existingSlugs.has(slug)) {
+        const isHeroPortfolio = sIdx === 0 && groupIdx < 12;
+        const ownerId = isHeroPortfolio
+          ? heroOwnerId
+          : supportingOwnerIds[globalIdx % supportingOwnerIds.length]!;
+        const priceBase =
+          sportType === SportType.BADMINTON
+            ? 800 + ((globalIdx % 5) * 150)
+            : sportType === SportType.CRICKET
+              ? 1600 + ((globalIdx % 7) * 200)
+              : sportType === SportType.MULTI_SPORT
+                ? 1500 + ((globalIdx % 8) * 200)
+                : 1400 + ((globalIdx % 9) * 200);
+        const openingHour = globalIdx % 2 === 0 ? 6 : 7;
+        const closingHour = globalIdx % 3 === 0 ? 24 : 23;
+        const amenities = AMENITY_SETS[globalIdx % AMENITY_SETS.length]!;
+
+        missingTurfs.push({
+          ownerId,
+          name,
+          slug,
+          description: `${name} serves players across ${spot}, ${group.district} with well-maintained ${sportType.toLowerCase().replace("_", " ")} turf, bright evening floodlighting, clean changing facilities, and transparent Asia/Dhaka hourly booking slots.`,
+          sportType,
+          area: group.district,
+          address: `${spot} Main Road, ${group.district}`,
+          city: group.district,
+          pricePerHour: priceBase,
+          openingHour,
+          closingHour,
+          amenities,
+          status: TurfStatus.APPROVED,
+          createdAt: dhakaTimestamp(d(-19 + (globalIdx % 14)), 9 + (globalIdx % 10)),
+        });
+        existingSlugs.add(slug);
+      }
+      globalIdx++;
+    }
+  }
+
+  if (missingTurfs.length > 0) {
+    await prisma.turf.createMany({ data: missingTurfs, skipDuplicates: true });
+  }
+
+  // Attach 2-3 rotating Cloudinary pool photos to every turf missing images (publicId: null protects shared pool on delete)
+  const turfsWithoutImages = await prisma.turf.findMany({
+    where: { images: { none: {} } },
+    select: { id: true, sportType: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+  if (turfsWithoutImages.length > 0) {
+    const imgRows: Array<{ turfId: string; url: string; publicId: null; sortOrder: number }> = [];
+    for (let i = 0; i < turfsWithoutImages.length; i++) {
+      const t = turfsWithoutImages[i]!;
+      const sportPool = poolBySport[t.sportType].length >= 2 ? poolBySport[t.sportType] : fallbackPool;
+      const count = i % 2 === 0 ? 3 : 2;
+      for (let j = 0; j < count; j++) {
+        imgRows.push({
+          turfId: t.id,
+          url: sportPool[(i + j) % sportPool.length]!,
+          publicId: null,
+          sortOrder: j,
+        });
+      }
+    }
+    await prisma.turfImage.createMany({ data: imgRows });
+  }
+
+  // Add ~160 proportional nationwide bookings, payments & verified reviews across supporting players
+  const nationwideTurfs = await prisma.turf.findMany({
+    where: { status: TurfStatus.APPROVED, area: { in: DISTRICT_SPOTS.map((g) => g.district) } },
+    select: { id: true, area: true, name: true, pricePerHour: true },
+    orderBy: { createdAt: "asc" },
+    take: 220,
+  });
+
+  const existingSlotKeys = new Set(
+    (await prisma.booking.findMany({ where: { slotKey: { not: null } }, select: { slotKey: true } }))
+      .map((b) => b.slotKey!),
+  );
+  const existingTxIds = new Set(
+    (await prisma.payment.findMany({ select: { transactionId: true } })).map((p) => p.transactionId),
+  );
+  const existingReviews = new Set(
+    (await prisma.review.findMany({ select: { playerId: true, turfId: true } }))
+      .map((r) => `${r.playerId}:${r.turfId}`),
+  );
+
+  const REVIEW_SNIPPETS = [
+    "Great surface grip and super bright floodlights for evening matches.",
+    "Booking approval was fast and slot timing matched Asia/Dhaka schedule cleanly.",
+    "Clean changing space, ample parking, and helpful ground staff.",
+    "Bhalo quality turf ar night lighting darun chilo!",
+    "Value for money hourly rate for weekend squad games.",
+  ];
+
+  for (let i = 0; i < nationwideTurfs.length; i++) {
+    const turf = nationwideTurfs[i]!;
+    const player = supportingPlayers[i % supportingPlayers.length]!;
+    const isUpcoming = i % 7 === 0;
+    const isPending = i % 19 === 0;
+    const isApprovedUnpaid = i % 23 === 0;
+    const dayOffset = isPending || isApprovedUnpaid ? 2 : isUpcoming ? 1 : -(1 + (i % 6));
+    const startHour = 16 + (i % 6);
+    const ymd = d(dayOffset);
+    const slotKey = buildSlotKey(turf.id, ymd, startHour);
+    if (existingSlotKeys.has(slotKey)) continue;
+
+    const status = isPending
+      ? BookingStatus.PENDING_APPROVAL
+      : isApprovedUnpaid
+        ? BookingStatus.APPROVED
+        : isUpcoming
+          ? BookingStatus.CONFIRMED
+          : BookingStatus.COMPLETED;
+    const paid = status === BookingStatus.COMPLETED || status === BookingStatus.CONFIRMED;
+    const createdAt = dhakaTimestamp(ymd, Math.max(8, startHour - 3));
+    const txId = `DEMO-NAT-${i + 1}`;
+
+    const booking = await prisma.booking.create({
+      data: {
+        playerId: player.id,
+        turfId: turf.id,
+        bookingDate: dhakaDateAt(ymd),
+        startHour,
+        endHour: startHour + 1,
+        pricePerHour: turf.pricePerHour,
+        totalPrice: turf.pricePerHour,
+        status,
+        paymentStatus: paid ? PaymentStatus.PAID : PaymentStatus.UNPAID,
+        slotKey,
+        teamName: `${turf.area} XI`,
+        holdExpiresAt: isPending
+          ? new Date(Date.now() + 6 * 3600_000)
+          : isApprovedUnpaid
+            ? new Date(Date.now() + 28 * 60_000)
+            : null,
+        approvedAt: isPending ? null : createdAt,
+        completedAt: status === BookingStatus.COMPLETED ? dhakaTimestamp(ymd, startHour + 1, 5) : null,
+        createdAt,
+      },
+      select: { id: true },
+    });
+    existingSlotKeys.add(slotKey);
+
+    if (paid && !existingTxIds.has(txId)) {
+      const paidAt = dhakaTimestamp(ymd, Math.max(9, startHour - 2));
+      await prisma.payment.create({
+        data: {
+          bookingId: booking.id,
+          transactionId: txId,
+          amount: turf.pricePerHour,
+          status: PaymentAttemptStatus.SUCCESS,
+          paidAt,
+          createdAt: paidAt,
+          gatewayResponse: { val_id: `VAL-${txId}`, status: "VALID", currency: "BDT" },
+        },
+      });
+      existingTxIds.add(txId);
+    }
+
+    const revKey = `${player.id}:${turf.id}`;
+    if (status === BookingStatus.COMPLETED && i % 2 === 0 && !existingReviews.has(revKey)) {
+      await prisma.review.create({
+        data: {
+          playerId: player.id,
+          turfId: turf.id,
+          bookingId: booking.id,
+          rating: 4 + (i % 2),
+          comment: REVIEW_SNIPPETS[i % REVIEW_SNIPPETS.length]!,
+          createdAt: dhakaTimestamp(ymd, startHour + 2),
+        },
+      });
+      existingReviews.add(revKey);
+    }
+  }
 }
 
 main()
